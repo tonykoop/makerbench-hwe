@@ -12,6 +12,7 @@ PRIMARY = (
     ('About', 'index.html#about'),
 )
 MORE = (
+    ('Challenges', 'challenge.html'),
     ('Methodology', 'index.html#methodology'),
     ('Why MakerBench', 'index.html#why'),
     ('Tracks & leagues', 'index.html#tracks-leagues'),
