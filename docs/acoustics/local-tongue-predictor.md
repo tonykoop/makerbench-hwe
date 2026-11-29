@@ -112,5 +112,35 @@ from base checks and published rates. It has no pass/fail tuning threshold.
 Unsupported geometry or missing runtime/input yields `status: skipped` with a
 reason and no predictions. The optional disk cache keys the stub model/version
 and all supplied parameters/units; its response remains `is_stub: true`, skipped,
-and is never evidence of Wolfram execution. The five base checks, published
-rates, Morning Review card and disabled nightly schedule are untouched.
+and is never evidence of Wolfram execution.
+
+## Separate grader check & Morning Review card (#1128)
+
+`makerbench.acoustic_check` wraps the local extractor and FEM predictor into a
+separate optional grader check (`schema: makerbench-acoustic-check-v1`) that
+compares predicted pitches against optional target frequencies using an explicit
+per-family candidate tolerance (default `±50 cents` for `wood_tongue_drum`,
+uncalibrated pending `#1129`).
+
+```bash
+python -m makerbench.acoustic_check runs/acoustics/input/assembly.FCStd \
+  --root-band-mm 80 --species white_oak \
+  --targets runs/acoustics/targets.json \
+  --cache runs/acoustics/wolfram-stub-cache \
+  --out runs/nightly/<run_id>/gen/<trial_id>/acoustic_check.json
+```
+
+Contract invariants:
+- `included_in_base_checks` and `included_in_published_rates` are always `false`.
+- `attach_separate_acoustic_check()` attaches the report beside `objective`, never
+  inside `objective.sub_scores`, `objective_pass_rate`, or `failed_checks`.
+- Missing targets keep `target_hz` and `cents_from_target` as `null` and emit
+  `status: targets_unavailable` (targets are never invented).
+- Unavailable geometry, unsupported plates, or missing FreeCAD runtime emit
+  `status: skipped`, never a failure.
+- Control Room Morning Review reads an inline `result.acoustic_check` or a
+  run-folder-contained `acoustic_check.json` and displays a clearly separated
+  **"Acoustic check (separate · not in base score)"** card section showing status,
+  per-tongue predictions/targets/cents, Wolfram stub cross-check status, provenance,
+  and model limitations without affecting base check chips, `all_pass`, rates, or
+  `grader_order`. The disabled nightly schedule remains untouched.

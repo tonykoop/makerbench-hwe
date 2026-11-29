@@ -10,10 +10,13 @@ import { buildHash } from "../lib/route.js";
 import { plural } from "../lib/format.js";
 import { webgl2Available } from "../lib/webgl.js";
 import {
+  acousticStatusLabel,
+  acousticSummaryLine,
   clearDraft,
   costText,
   dropOn,
   failedIds,
+  formatCents,
   initialState,
   loadDraft,
   minutesText,
@@ -161,6 +164,76 @@ function Assembly({ assembly }) {
   `;
 }
 
+function AcousticCheck({ acoustic }) {
+  const tongues = acoustic.tongues || [];
+  const cross = acoustic.wolfram_cross_check || {};
+  const prov = acoustic.provenance || {};
+  const limits = acoustic.limitations || [];
+  const summaryLine = acousticSummaryLine(acoustic);
+  const tolText = typeof acoustic.tolerance_cents === "number" ? `±${acoustic.tolerance_cents} ¢` : null;
+  const metaBits = [
+    acoustic.family && acoustic.family.replaceAll("_", " "),
+    acoustic.species && acoustic.species.replaceAll("_", " "),
+    tolText && (acoustic.status === "targets_unavailable" ? `candidate tol ${tolText}` : `tol ${tolText}`),
+    prov.solver_version,
+  ].filter(Boolean);
+  return html`
+    <section class="review-acoustic" data-state=${acoustic.status} data-testid="review-acoustic" aria-label="Separate acoustic check">
+      <div class="review-acoustic-head">
+        <span class="review-acoustic-title">Acoustic check <span class="hint">(separate · not in base score)</span></span>
+        <span class="check-chip review-acoustic-pill" data-state=${acoustic.status === "pass" ? "pass" : acoustic.status === "out_of_tolerance" ? "fail" : "unknown"}>
+          ${acousticStatusLabel(acoustic.status)}
+        </span>
+      </div>
+      ${summaryLine && html`<p class="review-acoustic-summary">${summaryLine}</p>`}
+      ${metaBits.length > 0 && html`<p class="hint review-acoustic-meta">${metaBits.join(" · ")}</p>`}
+      <p class="hint review-acoustic-cross">
+        Wolfram cross-check: <b>${cross.status || "skipped"}</b>${cross.is_stub ? " (deterministic stub · no live calls)" : ""}${cross.reason ? ` — ${cross.reason}` : ""}
+      </p>
+      ${tongues.length > 0 &&
+      html`<details class="review-acoustic-details">
+        <summary>Per-tongue predictions (${tongues.length})</summary>
+        <div class="table-scroll">
+          <table class="data-table">
+            <caption class="visually-hidden">Separate acoustic predictions per tongue</caption>
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Side</th>
+                <th scope="col" class="num">Free L (mm)</th>
+                <th scope="col" class="num">Predicted</th>
+                <th scope="col" class="num">Target</th>
+                <th scope="col" class="num">Error</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tongues.map(
+                (t) => html`<tr key=${t.tongue_id}>
+                  <th scope="row">${t.tongue_id}</th>
+                  <td>${t.side || "—"}</td>
+                  <td class="num measure">${t.free_length_mm ?? "—"}</td>
+                  <td class="num measure">${t.predicted_hz} Hz${t.predicted_note ? ` (${t.predicted_note})` : ""}</td>
+                  <td class="num measure">${t.target_hz != null ? `${t.target_hz} Hz${t.target_note ? ` (${t.target_note})` : ""}` : "—"}</td>
+                  <td class="num measure">${formatCents(t.cents_from_target)}</td>
+                  <td>${t.status === "no_target" ? "no target" : t.status === "pass" ? "within tol" : "out of tol"}</td>
+                </tr>`,
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>`}
+      ${limits.length > 0 &&
+      html`<details class="review-acoustic-limits">
+        <summary>Model provenance &amp; limitations</summary>
+        ${prov.material_species && html`<p class="hint">Material assumption: ${prov.material_species}${prov.material_basis ? ` (${prov.material_basis})` : ""}</p>`}
+        ${prov.brep_sha256 && html`<p class="hint">BREP SHA-256: <code>${prov.brep_sha256.slice(0, 12)}</code>${prov.freecad_version ? ` · FreeCAD ${prov.freecad_version}` : ""}</p>`}
+        <ul>${limits.map((text) => html`<li key=${text}>${text}</li>`)}</ul>
+      </details>`}
+    </section>
+  `;
+}
+
 function Card({ runId, design, index, count, state, useWebgl, onMove, onNote, onRevise, onOpen, onPromote, onRetry, failed, drag }) {
   const revise = Boolean(state.revise[design.trial_id]);
   const noteId = `note-${index}`;
@@ -223,6 +296,7 @@ function Card({ runId, design, index, count, state, useWebgl, onMove, onNote, on
               )}
         </div>
         ${design.assembly && html`<${Assembly} assembly=${design.assembly} />`}
+        ${design.acoustic && html`<${AcousticCheck} acoustic=${design.acoustic} />`}
         <label class="field-label" for=${noteId}>Your notes</label>
         <textarea
           id=${noteId}

@@ -494,10 +494,18 @@ def register_control_room_routes(
             for text in d.get("transcripts") or []:
                 links.append(f'<a href="{base}/text/{tid}/{quote(text["kind"])}">{escape(text["label"])}</a>')
             fails = "".join(f"<li>{escape(text)}</li>" for text in d["failures"])
+            acoustic = d.get("acoustic")
+            acoustic_html = ""
+            if isinstance(acoustic, dict):
+                acoustic_html = (
+                    f'<p class="hint">Separate acoustic check (not in base score): '
+                    f'<strong>{escape(str(acoustic.get("status") or "skipped"))}</strong>'
+                    f' — {escape(str(acoustic.get("summary") or ""))}</p>'
+                )
             rows.append(
                 f'<li><strong>{escape(d["name"])}</strong> <span class="hint">{escape(d["route"])}</span>'
                 f' · {"passes every check" if d["all_pass"] else "fails a check"}'
-                f'{f"<ul>{fails}</ul>" if fails else ""}<p>{" · ".join(links) or "No files recorded."}</p></li>'
+                f'{f"<ul>{fails}</ul>" if fails else ""}{acoustic_html}<p>{" · ".join(links) or "No files recorded."}</p></li>'
             )
         summary = view["summary"]
         night = f'<p>This night is <strong>{escape(str(summary["status"]))}</strong>.'

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -48,6 +49,8 @@ RETRY_DRAFT_FILE = "retry-requests.json"
 RETRY_DRAFT_SCHEMA = "makerbench-control-room-retry-draft-v1"
 TRANSCRIPT_FILE = "build_transcript.txt"
 CADAM_STREAM_FILE = "cadam-stream.bin"
+ACOUSTIC_CHECK_FILE = "acoustic_check.json"
+ACOUSTIC_STATUSES = frozenset({"pass", "out_of_tolerance", "targets_unavailable", "skipped"})
 MAX_TEXT_BYTES = 2 * 1024 * 1024
 #: Trial statuses the runner records for an entrant that produced no graded design.
 FAILED_STATUSES = frozenset({"error", "auto_fail", "timeout", "paid-dispatch-uncertain", "budget-overrun"})
@@ -292,6 +295,214 @@ def _editability(run_dir: Path, repo_root: Path, artifacts: Mapping[str, Any]) -
     return {key: counts[key] for key in keys}
 
 
+def _finite_float(value: Any, *, positive: bool = False) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        out = float(value)
+    except OverflowError:
+        return None
+    if not math.isfinite(out):
+        return None
+    if positive and out <= 0.0:
+        return None
+    return out
+
+
+def _clean_text(value: Any, limit: int = 300) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text[:limit] if text else None
+
+
+def _skipped_acoustic_card(reason: str) -> dict[str, Any]:
+    return {
+        "status": "skipped",
+        "reason": reason,
+        "summary": f"Skipped: {reason}",
+        "family": None,
+        "species": None,
+        "tolerance_cents": None,
+        "tolerance_basis": None,
+        "included_in_base_checks": False,
+        "included_in_published_rates": False,
+        "targeted_count": 0,
+        "within_tolerance_count": 0,
+        "out_of_tolerance_count": 0,
+        "max_abs_cents_error": None,
+        "tongues": [],
+        "provenance": {},
+        "wolfram_cross_check": {
+            "status": "skipped",
+            "is_stub": True,
+            "model_id": "wolfram-stub-v1",
+            "reason": "stub_only_no_callable_wolfram_model",
+            "cache_hit": False,
+        },
+        "limitations": [],
+    }
+
+
+def _normalize_acoustic(raw: Any) -> dict[str, Any]:
+    """Normalize a separate acoustic check record for the Morning Review card (#1128).
+
+    Never trusts raw untrusted shapes, never leaks host filesystem paths, and always
+    marks ``included_in_base_checks=False`` and ``included_in_published_rates=False``.
+    """
+    if not isinstance(raw, Mapping):
+        return _skipped_acoustic_card("invalid acoustic check payload")
+
+    raw_tongues = raw.get("tongues")
+    if raw_tongues is not None and not isinstance(raw_tongues, list):
+        return _skipped_acoustic_card("malformed acoustic check payload: tongues must be a list")
+
+    raw_limits = raw.get("limitations")
+    if raw_limits is not None and not isinstance(raw_limits, list):
+        return _skipped_acoustic_card("malformed acoustic check payload: limitations must be a list")
+
+    status = str(raw.get("status") or "")
+    if status not in ACOUSTIC_STATUSES:
+        status = "skipped"
+        reason = _clean_text(raw.get("reason")) or "unrecognized acoustic status"
+    else:
+        reason = _clean_text(raw.get("reason"))
+
+    tongues: list[dict[str, Any]] = []
+    for item in (raw_tongues or [])[:64]:
+        if not isinstance(item, Mapping):
+            continue
+        predicted_hz = _finite_float(item.get("predicted_hz"), positive=True)
+        if predicted_hz is None:
+            continue
+        target_hz = _finite_float(item.get("target_hz"), positive=True)
+        cents = _finite_float(item.get("cents_from_target")) if target_hz is not None else None
+        within = item.get("within_tolerance") if isinstance(item.get("within_tolerance"), bool) else None
+        t_status = str(item.get("status") or ("no_target" if target_hz is None else ("pass" if within else "out_of_tolerance")))
+        if t_status not in ("pass", "out_of_tolerance", "no_target"):
+            t_status = "no_target" if target_hz is None else "out_of_tolerance"
+        tongues.append({
+            "tongue_id": _clean_text(item.get("tongue_id"), 32) or f"T{len(tongues) + 1:02d}",
+            "side": _clean_text(item.get("side"), 16) or "",
+            "free_length_mm": _finite_float(item.get("free_length_mm"), positive=True),
+            "neck_width_mm": _finite_float(item.get("neck_width_mm"), positive=True),
+            "head_width_mm": _finite_float(item.get("head_width_mm"), positive=True),
+            "predicted_hz": round(predicted_hz, 3),
+            "predicted_note": _clean_text(item.get("predicted_note"), 16),
+            "target_hz": round(target_hz, 3) if target_hz is not None else None,
+            "target_note": _clean_text(item.get("target_note"), 16) if target_hz is not None else None,
+            "cents_from_target": round(cents, 2) if cents is not None else None,
+            "within_tolerance": within if target_hz is not None else None,
+            "status": t_status,
+        })
+
+    targeted = [t for t in tongues if t["target_hz"] is not None]
+    if status in ("pass", "out_of_tolerance") and not targeted:
+        status = "targets_unavailable"
+        reason = reason or "no_target_notes_supplied"
+    within_count = sum(1 for t in targeted if t["status"] == "pass")
+    out_count = sum(1 for t in targeted if t["status"] == "out_of_tolerance")
+    abs_cents = [abs(t["cents_from_target"]) for t in targeted if t["cents_from_target"] is not None]
+    max_abs = round(max(abs_cents), 2) if abs_cents else _finite_float(raw.get("max_abs_cents_error"))
+
+    raw_prov = _mapping(raw.get("provenance"))
+    material = _mapping(raw_prov.get("material"))
+    extraction = _mapping(raw_prov.get("extraction"))
+    provenance: dict[str, Any] = {}
+    for key in ("solver", "solver_version", "validation"):
+        val = _clean_text(raw_prov.get(key), 200)
+        if val:
+            provenance[key] = val
+    if material:
+        mat_species = _clean_text(material.get("species"), 120)
+        if mat_species:
+            provenance["material_species"] = mat_species
+        mat_basis = _clean_text(material.get("basis"), 200)
+        if mat_basis:
+            provenance["material_basis"] = mat_basis
+    for key in ("brep_sha256", "panel_sha256", "input_sha256", "freecad_version", "shape_basis"):
+        val = _clean_text(extraction.get(key), 120)
+        if val:
+            provenance[key] = val
+    for key in ("thickness_mm", "root_band_mm"):
+        num = _finite_float(extraction.get(key), positive=True)
+        if num is not None:
+            provenance[key] = num
+
+    raw_cross = _mapping(raw.get("wolfram_cross_check"))
+    cross_status = str(raw_cross.get("status") or "skipped")
+    if cross_status not in ("skipped", "estimated"):
+        cross_status = "skipped"
+    wolfram_cross_check = {
+        "status": cross_status,
+        "is_stub": bool(raw_cross.get("is_stub", True)),
+        "model_id": _clean_text(raw_cross.get("model_id"), 80) or "wolfram-stub-v1",
+        "reason": _clean_text(raw_cross.get("reason"), 200),
+        "cache_hit": bool(raw_cross.get("cache_hit", False)),
+    }
+
+    limitations = [
+        text for text in (_clean_text(item, 240) for item in (raw_limits or [])[:12]) if text
+    ]
+    summary = _clean_text(raw.get("summary"), 240)
+    if not summary:
+        if status == "skipped":
+            summary = f"Skipped: {reason}" if reason else "Skipped: acoustic check unavailable."
+        elif status == "targets_unavailable":
+            summary = f"Predicted {len(tongues)} tongues; no target notes supplied."
+        elif status == "pass":
+            summary = f"{within_count}/{len(targeted)} targeted tongues within tolerance."
+        else:
+            summary = f"{out_count}/{len(targeted)} targeted tongues outside tolerance."
+
+    return {
+        "status": status,
+        "reason": reason,
+        "summary": summary,
+        "family": _clean_text(raw.get("family"), 64),
+        "species": _clean_text(raw.get("species"), 64),
+        "tolerance_cents": _finite_float(raw.get("tolerance_cents"), positive=True),
+        "tolerance_basis": _clean_text(raw.get("tolerance_basis"), 120),
+        "included_in_base_checks": False,
+        "included_in_published_rates": False,
+        "targeted_count": len(targeted),
+        "within_tolerance_count": within_count,
+        "out_of_tolerance_count": out_count,
+        "max_abs_cents_error": max_abs,
+        "tongues": tongues,
+        "provenance": provenance,
+        "wolfram_cross_check": wolfram_cross_check,
+        "limitations": limitations,
+    }
+
+
+def _acoustic_card(
+    run_dir: Path,
+    repo_root: Path,
+    trial_id: str,
+    result: Mapping[str, Any],
+    artifacts: Mapping[str, Any],
+) -> Optional[dict[str, Any]]:
+    """Read an optional separate acoustic check for a design (inline or contained file).
+
+    Paths outside ``run_dir`` are ignored. Returns ``None`` when no acoustic check was
+    recorded for this design.
+    """
+    inline = result.get("acoustic_check")
+    if isinstance(inline, Mapping):
+        return _normalize_acoustic(inline)
+    declared = artifacts.get("acoustic_check_path")
+    if isinstance(declared, str) and declared:
+        path = contained_file(run_dir, declared, repo_root)
+        if path is None:
+            return None
+        return _normalize_acoustic(_read_json(path))
+    fallback = _safe_child(run_dir, "gen", trial_id, ACOUSTIC_CHECK_FILE)
+    if fallback is not None:
+        return _normalize_acoustic(_read_json(fallback))
+    return None
+
+
 def _design(run_dir: Path, repo_root: Path, row: Mapping[str, Any], charges: Mapping[str, float]) -> dict[str, Any]:
     result = _mapping(row.get("result"))
     objective = _mapping(result.get("objective"))
@@ -349,6 +560,7 @@ def _design(run_dir: Path, repo_root: Path, row: Mapping[str, Any], charges: Map
         "failure_detail": detail,
         "transcripts": transcript_links(run_dir, trial_id, entrant),
         "retry": retry_support(provider, str(result.get("backend") or meta.get("backend") or "")),
+        "acoustic": _acoustic_card(run_dir, repo_root, trial_id, result, artifacts),
     }
     # A graded design that wrote no preview render never entered the blind morning vote
     # (``build_vote_candidates``): say so on the card instead of showing a passing design that
@@ -521,6 +733,7 @@ def placeholder_design(run_dir: Path, run_log: Mapping[str, Any], outcome: Mappi
         "failure_detail": detail,
         "transcripts": transcript_links(run_dir, trial_id, entrant),
         "retry": retry_support(provider, ""),
+        "acoustic": None,
     }
 
 

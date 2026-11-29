@@ -89,7 +89,10 @@ test("drafts survive broken storage", () => {
 // --- A blocked night (#1158). ---
 
 import {
+  acousticStatusLabel,
+  acousticSummaryLine,
   failedIds,
+  formatCents,
   nightStatusLabel,
   retryResultText,
   spendText,
@@ -135,4 +138,44 @@ test("the retry toast repeats the server's answer: queued, draft, or taken", () 
   assert.equal(retryResultText({ queued: true, job, runner }, design), "Queued night-retry-cadam for CADAM in the Control Room revision queue. Runner note.");
   assert.equal(retryResultText({ queued: false, draft: "retry-requests.json", job, runner: {} }, design), "Queue writes are off: the retry for CADAM is kept as a draft in retry-requests.json.");
   assert.equal(retryResultText({ queued: false, queue: { skipped: 1 }, job }, design), "A runner already took night-retry-cadam; nothing was changed.");
+});
+
+// --- Separate acoustic check (#1128). ---
+
+test("acoustic status labels and cents formatting stay honest", () => {
+  assert.equal(acousticStatusLabel("pass"), "within tolerance");
+  assert.equal(acousticStatusLabel("out_of_tolerance"), "out of tolerance");
+  assert.equal(acousticStatusLabel("targets_unavailable"), "targets unavailable");
+  assert.equal(acousticStatusLabel("skipped"), "skipped");
+  assert.equal(acousticStatusLabel("unknown"), "skipped");
+
+  assert.equal(formatCents(12.34), "+12.3 ¢");
+  assert.equal(formatCents(-18.0), "-18.0 ¢");
+  assert.equal(formatCents(0), "0.0 ¢");
+  assert.equal(formatCents(null), "—");
+  assert.equal(formatCents(Number.NaN), "—");
+});
+
+test("acoustic summary line reflects pass, out-of-tolerance, missing targets and skipped", () => {
+  assert.equal(acousticSummaryLine(null), null);
+  assert.equal(
+    acousticSummaryLine({ status: "skipped", reason: "no native panel" }),
+    "Skipped: no native panel",
+  );
+  assert.equal(
+    acousticSummaryLine({ status: "targets_unavailable", tongues: [{ tongue_id: "T01" }, { tongue_id: "T02" }] }),
+    "Predicted 2 tongues; no target notes supplied.",
+  );
+  assert.equal(
+    acousticSummaryLine({ status: "pass", within_tolerance_count: 2, targeted_count: 2, tolerance_cents: 50 }),
+    "2/2 targeted tongues within ±50 ¢.",
+  );
+  assert.equal(
+    acousticSummaryLine({ status: "out_of_tolerance", out_of_tolerance_count: 1, targeted_count: 2, tolerance_cents: 50 }),
+    "1/2 targeted tongues exceed ±50 ¢.",
+  );
+  assert.equal(
+    acousticSummaryLine({ status: "pass", summary: "Server summary wins." }),
+    "Server summary wins.",
+  );
 });

@@ -183,3 +183,39 @@ export function retryResultText(result, design) {
   if (result?.queue?.skipped) return `A runner already took ${result.job.job_id}; nothing was changed.`;
   return `Queue writes are off: the retry for ${design.name} is kept as a draft in ${result?.draft || "the run folder"}.${note}`;
 }
+
+// --- Separate acoustic check (#1128): never blended into base checks or rates. ---
+
+const ACOUSTIC_STATUS = {
+  pass: "within tolerance",
+  out_of_tolerance: "out of tolerance",
+  targets_unavailable: "targets unavailable",
+  skipped: "skipped",
+};
+
+export function acousticStatusLabel(status) {
+  return ACOUSTIC_STATUS[status] || "skipped";
+}
+
+export function formatCents(cents) {
+  if (typeof cents !== "number" || !Number.isFinite(cents)) return "—";
+  const sign = cents > 0 ? "+" : "";
+  return `${sign}${cents.toFixed(1)} ¢`;
+}
+
+export function acousticSummaryLine(acoustic) {
+  if (!acoustic || typeof acoustic !== "object") return null;
+  if (acoustic.summary) return acoustic.summary;
+  if (acoustic.status === "skipped") {
+    return acoustic.reason ? `Skipped: ${acoustic.reason}` : "Skipped: acoustic check unavailable.";
+  }
+  const tongues = Array.isArray(acoustic.tongues) ? acoustic.tongues : [];
+  if (acoustic.status === "targets_unavailable") {
+    return `Predicted ${plural(tongues.length, "tongue")}; no target notes supplied.`;
+  }
+  const tol = typeof acoustic.tolerance_cents === "number" ? `±${acoustic.tolerance_cents} ¢` : "tolerance";
+  if (acoustic.status === "pass") {
+    return `${acoustic.within_tolerance_count ?? 0}/${acoustic.targeted_count ?? 0} targeted tongues within ${tol}.`;
+  }
+  return `${acoustic.out_of_tolerance_count ?? 0}/${acoustic.targeted_count ?? 0} targeted tongues exceed ${tol}.`;
+}
