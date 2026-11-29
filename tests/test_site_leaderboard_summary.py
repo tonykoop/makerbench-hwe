@@ -79,7 +79,10 @@ def test_hero_matches_leaderboard_rank_one(source):
         for flag in ('is_control', 'is_human_baseline'):
             reference = copy.deepcopy(models[0])
             reference.update(identifier=flag, model_family=flag, **{flag: True})
-            reference['tracks']['blind'].update(n_families_scored=49, overall_mean=4.0)
+            reference['tracks']['blind'].update(
+                n_families_scored=len(payload['task_families']),
+                overall_mean=4.0,
+            )
             models.append(reference)
     original = copy.deepcopy(payload)
     ranked, _, _ = builder.select_leaderboard_entries(models)
@@ -103,7 +106,7 @@ def test_hero_matches_leaderboard_rank_one(source):
     else:
         assert leader['identifier'] == 'claude-code-sonnet-5'
         assert hero['display'] == '2.93/4'
-        assert '11/49 families' in hero['detail']
+        assert f"11/{len(payload['task_families'])} families" in hero['detail']
 
 
 def test_prerender_keeps_every_variant_and_family_without_mutating_data():
