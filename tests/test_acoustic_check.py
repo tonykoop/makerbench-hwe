@@ -330,3 +330,82 @@ def test_morning_review_card_displays_acoustic_without_changing_base_scores(tmp_
     ac_file.write_text("{not valid json", encoding="utf-8")
     corrupt = next(d for d in cr.review_view(drum_dir, repo)["designs"] if d["trial_id"] == second_tid)
     assert corrupt["acoustic"]["status"] == "skipped"
+
+
+def test_cross_check_cache_misses_when_thickness_or_width_profile_changes(tmp_path: Path):
+    ext12 = _synthetic_extraction(lengths_mm=(120.0,), width_mm=20.0, thickness_mm=12.0)
+    r1 = evaluate_acoustic_check(ext12, cache=tmp_path)
+    r2 = evaluate_acoustic_check(ext12, cache=tmp_path)
+    assert r1["wolfram_cross_check"]["cache_hit"] is False
+    assert r2["wolfram_cross_check"]["cache_hit"] is True
+
+    # Changing ONLY thickness_mm changes predicted Hz and must miss the cache.
+    ext13 = _synthetic_extraction(lengths_mm=(120.0,), width_mm=20.0, thickness_mm=13.0)
+    r3 = evaluate_acoustic_check(ext13, cache=tmp_path)
+    assert r3["tongues"][0]["predicted_hz"] != r1["tongues"][0]["predicted_hz"]
+    assert r3["wolfram_cross_check"]["cache_hit"] is False
+
+    # Changing ONLY interior width samples (keeping neck/head summary scalars identical) must miss the cache.
+    ext_taper = _synthetic_extraction(lengths_mm=(120.0,), width_mm=20.0, thickness_mm=12.0)
+    ext_taper["tongues"][0]["widths_mm"][20] = 28.0
+    r4 = evaluate_acoustic_check(ext_taper, cache=tmp_path)
+    assert r4["tongues"][0]["predicted_hz"] != r1["tongues"][0]["predicted_hz"]
+    assert r4["wolfram_cross_check"]["cache_hit"] is False
+
+
+def test_malformed_acoustic_collections_degrade_to_skipped_without_breaking_review(tmp_path: Path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("trimesh")
+    from fastapi.testclient import TestClient
+
+    from control_room_fixture import DRUM_RUN, build_control_room_repo
+    from makerbench.arena_studio import control_room as cr
+    from makerbench.arena_studio import create_studio_app
+
+    repo = build_control_room_repo(tmp_path)
+    (repo / "runs" / "nightly-cad-queue.json").write_text(
+        json.dumps({"schema": "makerbench-nightly-cad-queue-v1", "jobs": []}), encoding="utf-8"
+    )
+    drum_dir = repo / "runs" / "nightly" / DRUM_RUN
+    baseline = cr.review_view(drum_dir, repo)
+    baseline_by_id = {d["trial_id"]: d for d in baseline["designs"]}
+
+    log_path = drum_dir / "run_log.json"
+    log = json.loads(log_path.read_text(encoding="utf-8"))
+    t0_id = log["trials"][0]["trial_id"]
+    t1_id = log["trials"][1]["trial_id"]
+
+    # Non-list `tongues` (int) and non-list `limitations` (dict) must degrade to skipped, never raise.
+    log["trials"][0]["result"]["acoustic_check"] = {"status": "pass", "tongues": 42}
+    log["trials"][1]["result"]["acoustic_check"] = {
+        "status": "targets_unavailable",
+        "tongues": [],
+        "limitations": {"unexpected": "mapping"},
+    }
+    log_path.write_text(json.dumps(log), encoding="utf-8")
+
+    client = TestClient(
+        create_studio_app(registry_path=repo / "registry.json", repo_root=repo),
+        base_url="http://127.0.0.1",
+    )
+    api_resp = client.get(f"/api/review/{DRUM_RUN}")
+    assert api_resp.status_code == 200
+    payload = api_resp.json()
+    assert payload["grader_order"] == baseline["grader_order"]
+
+    by_id = {d["trial_id"]: d for d in payload["designs"]}
+    assert by_id[t0_id]["acoustic"]["status"] == "skipped"
+    assert "tongues" in by_id[t0_id]["acoustic"]["reason"]
+    assert by_id[t1_id]["acoustic"]["status"] == "skipped"
+    assert "limitations" in by_id[t1_id]["acoustic"]["reason"]
+
+    # Base checks, all_pass, and rates for all designs remain completely intact.
+    for tid, base_design in baseline_by_id.items():
+        assert by_id[tid]["checks"] == base_design["checks"]
+        assert by_id[tid]["all_pass"] == base_design["all_pass"]
+        assert by_id[tid]["rate"] == base_design["rate"]
+
+    # No-JS fallback route also renders cleanly with HTTP 200.
+    html_resp = client.get(f"/review/{DRUM_RUN}")
+    assert html_resp.status_code == 200
+    assert "skipped" in html_resp.text.lower()

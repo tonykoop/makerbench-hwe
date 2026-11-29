@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -299,19 +300,37 @@ def evaluate_acoustic_check(
             f"(max {max_abs:.1f} cents)."
         )
 
+    cross_tongues = []
+    for tongue, row in zip(raw_tongues, rows):
+        fem_profile = {
+            "thickness_mm": float(tongue["thickness_mm"]),
+            "edges_mm": [float(v) for v in tongue["edges_mm"]],
+            "widths_mm": [float(v) for v in tongue["widths_mm"]],
+        }
+        profile_sha256 = hashlib.sha256(
+            json.dumps(fem_profile, sort_keys=True, allow_nan=False).encode("utf-8")
+        ).hexdigest()
+        cross_tongues.append(
+            {
+                "tongue_id": row["tongue_id"],
+                "free_length_mm": row["free_length_mm"],
+                "neck_width_mm": row["neck_width_mm"],
+                "head_width_mm": row["head_width_mm"],
+                "thickness_mm": float(tongue["thickness_mm"]),
+                "elements": len(tongue["widths_mm"]),
+                "profile_sha256": profile_sha256,
+            }
+        )
+
     cross_params = {
         "units": str(extraction.get("units") or "mm"),
         "family": family,
         "species": species,
-        "tongues": [
-            {
-                "tongue_id": r["tongue_id"],
-                "free_length_mm": r["free_length_mm"],
-                "neck_width_mm": r["neck_width_mm"],
-                "head_width_mm": r["head_width_mm"],
-            }
-            for r in rows
-        ],
+        "material": {
+            "young_pa": float(wood.young_pa),
+            "density_kg_m3": float(wood.density_kg_m3),
+        },
+        "tongues": cross_tongues,
     }
     cross = _run_wolfram_cross_check(adapter, cross_params, cache)
 

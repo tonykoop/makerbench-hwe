@@ -316,6 +316,34 @@ def _clean_text(value: Any, limit: int = 300) -> Optional[str]:
     return text[:limit] if text else None
 
 
+def _skipped_acoustic_card(reason: str) -> dict[str, Any]:
+    return {
+        "status": "skipped",
+        "reason": reason,
+        "summary": f"Skipped: {reason}",
+        "family": None,
+        "species": None,
+        "tolerance_cents": None,
+        "tolerance_basis": None,
+        "included_in_base_checks": False,
+        "included_in_published_rates": False,
+        "targeted_count": 0,
+        "within_tolerance_count": 0,
+        "out_of_tolerance_count": 0,
+        "max_abs_cents_error": None,
+        "tongues": [],
+        "provenance": {},
+        "wolfram_cross_check": {
+            "status": "skipped",
+            "is_stub": True,
+            "model_id": "wolfram-stub-v1",
+            "reason": "stub_only_no_callable_wolfram_model",
+            "cache_hit": False,
+        },
+        "limitations": [],
+    }
+
+
 def _normalize_acoustic(raw: Any) -> dict[str, Any]:
     """Normalize a separate acoustic check record for the Morning Review card (#1128).
 
@@ -323,31 +351,15 @@ def _normalize_acoustic(raw: Any) -> dict[str, Any]:
     marks ``included_in_base_checks=False`` and ``included_in_published_rates=False``.
     """
     if not isinstance(raw, Mapping):
-        return {
-            "status": "skipped",
-            "reason": "invalid acoustic check payload",
-            "summary": "Skipped: invalid acoustic check payload",
-            "family": None,
-            "species": None,
-            "tolerance_cents": None,
-            "tolerance_basis": None,
-            "included_in_base_checks": False,
-            "included_in_published_rates": False,
-            "targeted_count": 0,
-            "within_tolerance_count": 0,
-            "out_of_tolerance_count": 0,
-            "max_abs_cents_error": None,
-            "tongues": [],
-            "provenance": {},
-            "wolfram_cross_check": {
-                "status": "skipped",
-                "is_stub": True,
-                "model_id": "wolfram-stub-v1",
-                "reason": "stub_only_no_callable_wolfram_model",
-                "cache_hit": False,
-            },
-            "limitations": [],
-        }
+        return _skipped_acoustic_card("invalid acoustic check payload")
+
+    raw_tongues = raw.get("tongues")
+    if raw_tongues is not None and not isinstance(raw_tongues, list):
+        return _skipped_acoustic_card("malformed acoustic check payload: tongues must be a list")
+
+    raw_limits = raw.get("limitations")
+    if raw_limits is not None and not isinstance(raw_limits, list):
+        return _skipped_acoustic_card("malformed acoustic check payload: limitations must be a list")
 
     status = str(raw.get("status") or "")
     if status not in ACOUSTIC_STATUSES:
@@ -357,7 +369,7 @@ def _normalize_acoustic(raw: Any) -> dict[str, Any]:
         reason = _clean_text(raw.get("reason"))
 
     tongues: list[dict[str, Any]] = []
-    for item in (raw.get("tongues") or [])[:64]:
+    for item in (raw_tongues or [])[:64]:
         if not isinstance(item, Mapping):
             continue
         predicted_hz = _finite_float(item.get("predicted_hz"), positive=True)
@@ -430,7 +442,7 @@ def _normalize_acoustic(raw: Any) -> dict[str, Any]:
     }
 
     limitations = [
-        text for text in (_clean_text(item, 240) for item in (raw.get("limitations") or [])[:12]) if text
+        text for text in (_clean_text(item, 240) for item in (raw_limits or [])[:12]) if text
     ]
     summary = _clean_text(raw.get("summary"), 240)
     if not summary:
