@@ -114,9 +114,15 @@ case "${CMD}" in
     STAGE2_ARGS+=("${EXTRA_FLAGS[@]}")
 
     # Do NOT use exec here so the EXIT trap always deletes STAGE_DIR cleanly.
-    "${STAGE2_ARGS[@]}"
+    # Capture Stage 2 stdout so we never print a conflicting "direct-grade" line before
+    # stamping verified "two-container-ro" provenance on the host.
+    STAGE2_LOG="${STAGE_DIR}/stage2_stdout.log"
+    if ! "${STAGE2_ARGS[@]}" >"${STAGE2_LOG}"; then
+      cat "${STAGE2_LOG}"
+      exit 1
+    fi
 
-    # Stamp trusted two-container-ro provenance on the host after controlling both stages.
+    # Stamp trusted two-container-ro provenance on the host and print the matching summary.
     if [[ -f "${OUT_ABS}/referee_report.json" ]] && command -v python3 >/dev/null 2>&1; then
       python3 - "${OUT_ABS}/referee_report.json" <<'PY'
 import json, sys
@@ -125,7 +131,21 @@ p = Path(sys.argv[1])
 rep = json.loads(p.read_text(encoding="utf-8"))
 rep["isolation_mode"] = "two-container-ro"
 p.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+print(json.dumps({
+    "challenge_id": rep.get("challenge_id"),
+    "entrant_id": rep.get("entrant_id"),
+    "verdict": rep.get("verdict"),
+    "mission_score": rep.get("mission_score"),
+    "pareto_efficiency_score": rep.get("pareto_efficiency_score"),
+    "isolation_mode": rep.get("isolation_mode"),
+    "seed_meta": rep.get("seed_meta"),
+    "headline_metrics": rep.get("headline_metrics"),
+    "failures": rep.get("failures"),
+    "artifacts": rep.get("artifacts"),
+}, indent=2))
 PY
+    else
+      cat "${STAGE2_LOG}"
     fi
     ;;
   grade)
