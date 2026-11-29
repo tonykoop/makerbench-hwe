@@ -1,0 +1,15 @@
+# Keep Docker build context lean (<5 MB) for docker/referee/Dockerfile
+*
+!pyproject.toml
+!README.md
+!CANARY.md
+!LICENSE
+!makerbench/
+!makerbench/**
+!challenges/
+!challenges/*/challenge.json
+!challenges/*/README.md
+!docker/
+!docker/**
+**/__pycache__
+**/*.pyc

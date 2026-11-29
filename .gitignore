@@ -84,6 +84,9 @@ tasks/**/*.f3d
 # makerbench/viewer_export.py and committed so the stdlib-only Pages build can
 # serve them. Never oracle geometry. Regenerate with `python -m makerbench.viewer_export`.
 !site/assets/meshes/*.stl
+# Public Mission Challenge proof renders & 3D preview meshes (never oracle geometry).
+!site/assets/challenges/**/*.png
+!site/assets/challenges/**/*.stl
 
 # Local secrets (model API keys etc.)
 .env

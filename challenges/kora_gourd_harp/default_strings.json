@@ -1,0 +1,23 @@
+[
+  {"index": 1, "note": "D6", "freq_hz": 1174.66, "length_mm": 195.0, "tension_n": 33.0, "string_type": "fluorocarbon", "density_kg_m3": 1780.0, "break_stress_mpa": 520.0},
+  {"index": 2, "note": "C6", "freq_hz": 1046.50, "length_mm": 215.0, "tension_n": 34.5, "string_type": "fluorocarbon", "density_kg_m3": 1780.0, "break_stress_mpa": 520.0},
+  {"index": 3, "note": "A#5", "freq_hz": 932.33, "length_mm": 238.0, "tension_n": 36.0, "string_type": "fluorocarbon", "density_kg_m3": 1780.0, "break_stress_mpa": 520.0},
+  {"index": 4, "note": "A5", "freq_hz": 880.00, "length_mm": 255.0, "tension_n": 37.5, "string_type": "fluorocarbon", "density_kg_m3": 1780.0, "break_stress_mpa": 520.0},
+  {"index": 5, "note": "G5", "freq_hz": 783.99, "length_mm": 285.0, "tension_n": 39.0, "string_type": "fluorocarbon", "density_kg_m3": 1780.0, "break_stress_mpa": 520.0},
+  {"index": 6, "note": "F5", "freq_hz": 698.46, "length_mm": 318.0, "tension_n": 40.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 7, "note": "E5", "freq_hz": 659.26, "length_mm": 338.0, "tension_n": 42.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 8, "note": "D5", "freq_hz": 587.33, "length_mm": 375.0, "tension_n": 43.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 9, "note": "C5", "freq_hz": 523.25, "length_mm": 408.0, "tension_n": 45.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 10, "note": "A#4", "freq_hz": 466.16, "length_mm": 442.0, "tension_n": 46.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 11, "note": "A4", "freq_hz": 440.00, "length_mm": 468.0, "tension_n": 48.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 12, "note": "G4", "freq_hz": 392.00, "length_mm": 502.0, "tension_n": 49.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 13, "note": "F4", "freq_hz": 349.23, "length_mm": 538.0, "tension_n": 51.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 14, "note": "E4", "freq_hz": 329.63, "length_mm": 570.0, "tension_n": 52.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 15, "note": "D4", "freq_hz": 293.66, "length_mm": 608.0, "tension_n": 54.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 16, "note": "C4", "freq_hz": 261.63, "length_mm": 646.0, "tension_n": 55.5, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 17, "note": "A#3", "freq_hz": 233.08, "length_mm": 684.0, "tension_n": 57.0, "string_type": "nylon", "density_kg_m3": 1150.0, "break_stress_mpa": 307.5},
+  {"index": 18, "note": "A3", "freq_hz": 220.00, "length_mm": 685.0, "tension_n": 58.5, "string_type": "wound", "density_kg_m3": 1150.0, "wound_mass_factor": 2.2, "break_stress_mpa": 350.0},
+  {"index": 19, "note": "G3", "freq_hz": 196.00, "length_mm": 725.0, "tension_n": 60.0, "string_type": "wound", "density_kg_m3": 1150.0, "wound_mass_factor": 2.2, "break_stress_mpa": 350.0},
+  {"index": 20, "note": "F3", "freq_hz": 174.61, "length_mm": 760.0, "tension_n": 61.5, "string_type": "wound", "density_kg_m3": 1150.0, "wound_mass_factor": 2.2, "break_stress_mpa": 350.0},
+  {"index": 21, "note": "F3", "freq_hz": 174.61, "length_mm": 785.0, "tension_n": 63.0, "string_type": "wound", "density_kg_m3": 1150.0, "wound_mass_factor": 2.2, "break_stress_mpa": 350.0}
+]
