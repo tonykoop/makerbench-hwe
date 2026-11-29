@@ -56,18 +56,18 @@ FAB_CAPABILITIES: dict[str, dict[str, Any]] = {
     "jlcpcb_2l_standard": {
         "name": "JLCPCB 2-Layer Standard",
         "layer_count": 2,
-        "source": "JLCPCB Capabilities Table (2-layer min trace: 5 mil @ 1 oz, 8 mil @ 2 oz)",
+        "source": "JLCPCB Capabilities Table (2-layer min trace: 0.10 mm @ 1 oz, 0.16 mm @ 2 oz)",
         "min_trace_width_mm_by_layer_copper": {
             "external": {
-                "1oz": 0.127,   # 5 mil (JLCPCB 2L 1 oz standard)
-                "2oz": 0.2032,  # 8 mil (JLCPCB 2L 2 oz heavy copper)
+                "1oz": 0.10,    # ~4 mil (JLCPCB 2L 1 oz)
+                "2oz": 0.16,    # ~6.3 mil (JLCPCB 2L 2 oz)
             },
         },
     },
     "jlcpcb_4l_standard": {
         "name": "JLCPCB 4-Layer Standard",
         "layer_count": 4,
-        "source": "JLCPCB Multilayer Capabilities Table (4-layer min trace: 3.5 mil @ 0.5/1 oz, 6 mil @ 2 oz)",
+        "source": "JLCPCB Multilayer Capabilities Table (4-layer min trace: 0.09 mm @ 0.5/1 oz, 0.15 mm @ 2 oz)",
         "min_trace_width_mm_by_layer_copper": {
             "external": {
                 "1oz": 0.09,    # 3.5 mil (JLCPCB 4L outer 1 oz)
@@ -83,11 +83,11 @@ FAB_CAPABILITIES: dict[str, dict[str, Any]] = {
     "oshpark_2l_standard": {
         "name": "OSH Park 2-Layer (1 oz Standard / 2 oz HHDC)",
         "layer_count": 2,
-        "source": "OSH Park 2-Layer (6 mil @ 1 oz) & 2-Layer HHDC (8 mil @ 2 oz) specs",
+        "source": "OSH Park 2-Layer (6 mil / 0.1524 mm @ 1 oz) & 2-Layer HHDC (6 mil / 0.1524 mm @ 2 oz) specs",
         "min_trace_width_mm_by_layer_copper": {
             "external": {
                 "1oz": 0.1524,  # 6 mil (OSH Park 2L 1 oz)
-                "2oz": 0.2032,  # 8 mil (OSH Park 2L HHDC 2 oz)
+                "2oz": 0.1524,  # 6 mil (OSH Park 2L HHDC 2 oz)
             },
         },
     },
