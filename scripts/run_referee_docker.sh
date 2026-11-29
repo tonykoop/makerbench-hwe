@@ -63,6 +63,7 @@ case "${CMD}" in
     BOM_ABS="$(realpath "${BOM}")"
     mkdir -p "${OUT}"
     OUT_ABS="$(realpath "${OUT}")"
+    rm -f "${OUT_ABS}/referee_report.json"
     STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mb_stage_XXXXXX")"
     LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mb_host_logs_XXXXXX")"
     chmod 0700 "${LOG_DIR}"
