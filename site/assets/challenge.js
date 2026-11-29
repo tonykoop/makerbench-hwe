@@ -67,12 +67,11 @@
           return (m.routed_tracks || 0) + " tr" + edge;
         },
         tabs: [
-          { id: "preview_stl", label: "Interactive 3D CAD", is3d: true },
           { id: "kicad_pcb_png", label: "Entrant Tier-2 KiCad PCB" },
           { id: "overview_png", label: "Enclosure + COTS Overlay" },
           { id: "fea_stress_png", label: "CalculiX Clip & 50G FEA" }
         ],
-        defaultTab: "preview_stl",
+        defaultTab: "kicad_pcb_png",
         extraTelemetry: function (m) {
           return [
             { label: "KiCad DRC Errors", val: m.drc_violations != null ? String(m.drc_violations) : "—" },
