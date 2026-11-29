@@ -682,7 +682,7 @@
       "perception_mean": 0.0
     }
   ],
-  "n_core_families": 50,
+  "n_core_families": 57,
   "perception_backlog": [
     {
       "blind_mean": 1.682,
