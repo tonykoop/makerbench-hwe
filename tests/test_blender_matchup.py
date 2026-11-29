@@ -103,8 +103,50 @@ def test_confined_blender_reference_vessel_scores_4_and_is_deterministic(tmp_pat
     assert r1["provenance"]["is_pinned"] is True
     assert r1["task_score"] == 4
     assert r1["vessel_rubric_rate"] == 1.0
+    assert r1["vessel_checks"]["wall_thickness_within_vessel_band"] is True
     assert r1["failed_vessel_checks"] == []
     assert r1["stl_sha256"] == r2["stl_sha256"]
+
+
+def test_wall_thickness_measurement_distinguishes_nominal_and_overthick_shell() -> None:
+    import trimesh
+
+    outer = trimesh.creation.cylinder(radius=50.0, height=120.0, sections=64)
+    inner_ok = trimesh.creation.cylinder(radius=44.0, height=120.0, sections=64)
+    inner_thick = trimesh.creation.cylinder(radius=40.0, height=120.0, sections=64)
+    # Build two-wall annular shell geometry (surface union sufficient for radial slice test)
+    shell_ok = trimesh.util.concatenate([outer, inner_ok])
+    shell_thick = trimesh.util.concatenate([outer, inner_thick])
+
+    stats_ok = bm.measure_vessel_wall_thickness_mm(shell_ok, nominal_wall_mm=6.0)
+    assert stats_ok["n_samples"] >= 60
+    assert stats_ok["median_wall_mm"] == pytest.approx(6.0, abs=0.15)
+    assert stats_ok["p90_abs_err_mm"] <= 1.0
+
+    stats_thick = bm.measure_vessel_wall_thickness_mm(shell_thick, nominal_wall_mm=6.0)
+    assert stats_thick["n_samples"] >= 60
+    assert stats_thick["median_wall_mm"] == pytest.approx(10.0, abs=0.15)
+    assert stats_thick["p90_abs_err_mm"] > 1.0
+
+
+def test_committed_summary_artifacts_validate_and_avoid_arena_scoreline_glob() -> None:
+    matchup_dir = REPO / "docs" / "showcase" / "blender-matchup"
+    assert list(matchup_dir.glob("*scoreline*.json")) == []
+    expected = (
+        "summary-vessel-openscad-codex.json",
+        "summary-vessel-blender-codex.json",
+        "summary-vessel-openscad-reference.json",
+        "summary-vessel-blender-reference.json",
+    )
+    for name in expected:
+        data = json.loads((matchup_dir / name).read_text(encoding="utf-8"))
+        assert data["schema"] == bm.SUMMARY_SCHEMA
+        bt.assert_not_blind_row(data)
+        assert data["n_cells"] == 3
+        for cell in data["cells"]:
+            assert "wall_thickness_within_vessel_band" in cell["vessel_checks"]
+            assert len(cell["vessel_checks"]) == 7
+            assert cell["wall_thickness_stats"]["n_samples"] >= 16
 
 
 def test_blender_matchup_showcase_report_passes_strict_claims_checker() -> None:
