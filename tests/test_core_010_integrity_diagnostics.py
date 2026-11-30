@@ -190,6 +190,7 @@ def test_enclosure_fastened_scoring_is_frozen(design, seed):
     frozen, current = grade_both(ENC, seed, enclosure(p, **ENC_DESIGNS[design]), source=_bom(seed))
     diag = assert_scoring_identical(frozen, current)
     assert set(diag) == set(ENC_DIAGNOSTICS)
+    assert not any(k.endswith("_error") for k in current.quality)  # nothing raised
     l3, l4 = current.levels[2].checks, current.levels[3].checks
     assert {k for k in l3 if k.startswith("diagnostic_")} == set(ENC_DIAGNOSTICS[:4])
     assert {k for k in l4 if k.startswith("diagnostic_")} == set(ENC_DIAGNOSTICS[4:])
@@ -236,8 +237,9 @@ def test_unmeasurable_bodies_never_pass_the_lattice_diagnostic():
     base, lid = enclosure(p)
     lid.update_faces([i for i in range(len(lid.faces)) if i != 0])
     parts = [geo.PartMesh("base", base), geo.PartMesh("lid", lid)]
-    _, l4 = enc.integrity_diagnostics(parts, p, dims_ok=True)
+    _, l4, errors = enc.integrity_diagnostics(parts, p, dims_ok=True)
     assert l4 == {"diagnostic_lattice_wall_measured": False, "diagnostic_lattice_min_wall": False}
+    assert errors == {}  # unmeasurable is "skipped", not an error
 
 
 # --------------------------------------------------------------------------
@@ -337,19 +339,26 @@ def test_sheet_bend_diagnostic_failure_leaves_frozen_grade(fault, tmp_path, monk
     l4 = current.levels[-1].checks
     assert l4["diagnostic_single_bend_profile"] is False and l4["diagnostic_bend_radius_measured"] is False
     assert current.quality["diagnostic_bend_error"] == 1.0
+    assert current.quality["diagnostic_error"] == 1.0
 
 
+ENC_CAVITY_ERRORS = ("diagnostic_cavity_error", "diagnostic_error")
+ENC_LATTICE_ERRORS = ("diagnostic_lattice_wall_error", "diagnostic_error")
 ENC_FAULTS = {
-    # backend raises inside the shared helper: it reports "not measured"
-    "grade_cavity": ("makerbench.enclosure", "grade_cavity",
-                     ("diagnostic_cavity_measured", "diagnostic_has_floor"), None),
-    "lattice": ("makerbench.geometry", "measure_min_wall_lattice",
-                ("diagnostic_lattice_wall_measured", "diagnostic_lattice_min_wall"), None),
-    # failures outside the helper's own guards: the grader's call-site isolation
-    "domain_gate": ("makerbench.enclosure", "diagnostic_domain_ok", ENC_DIAGNOSTICS, "diagnostic_error"),
-    "helper": ("makerbench.enclosure", "integrity_diagnostics", ENC_DIAGNOSTICS, "diagnostic_error"),
-    "merge": ("makerbench.enclosure", "with_diagnostics", (), "diagnostic_error"),
+    # backend raises inside the shared helper: that measurement is False, its own error
+    # key and the aggregate are 1.0, and the OTHER measurement still runs and passes
+    "grade_cavity": ("makerbench.enclosure", "grade_cavity", ENC_DIAGNOSTICS[:4], ENC_CAVITY_ERRORS,
+                     ENC_DIAGNOSTICS[4:]),
+    "lattice": ("makerbench.geometry", "measure_min_wall_lattice", ENC_DIAGNOSTICS[4:],
+                ENC_LATTICE_ERRORS, ENC_DIAGNOSTICS[:4]),
+    # failures outside the helper's own guards: the shared call-site isolation
+    "domain_gate": ("makerbench.enclosure", "diagnostic_domain_ok", ENC_DIAGNOSTICS,
+                    ("diagnostic_error",), ()),
+    "helper": ("makerbench.enclosure", "integrity_diagnostics", ENC_DIAGNOSTICS,
+               ("diagnostic_error",), ()),
+    "merge": ("makerbench.enclosure", "with_diagnostics", (), ("diagnostic_error",), ()),
 }
+ENC_ERROR_KEYS = {"diagnostic_cavity_error", "diagnostic_lattice_wall_error", "diagnostic_error"}
 
 
 @pytest.mark.parametrize("fault", sorted(ENC_FAULTS))
@@ -360,7 +369,7 @@ def test_fastened_diagnostic_failure_leaves_frozen_grade(fault, tmp_path, monkey
     frozen = _evaluate(ENC, seed, meshes, _FROZEN_GRADERS[ENC].grade_geometry, tmp_path / "frozen",
                        source=_bom(seed))
     assert frozen.score == 4
-    module, attr, flagged, error_key = ENC_FAULTS[fault]
+    module, attr, flagged, error_keys, still_pass = ENC_FAULTS[fault]
     task = load_task(ENC)  # load_task re-executes task.py: patch and grade the same module
     monkeypatch.setattr(__import__(module, fromlist=[attr]), attr, _boom)
     current = _evaluate(ENC, seed, meshes, task.grader, tmp_path / "cur", source=_bom(seed))
@@ -371,5 +380,7 @@ def test_fastened_diagnostic_failure_leaves_frozen_grade(fault, tmp_path, monkey
     else:
         assert set(ENC_DIAGNOSTICS) <= set(checks)
     assert all(checks[k] is False for k in flagged)
-    if error_key:
-        assert current.quality[error_key] == 1.0
+    assert all(checks[k] is True for k in still_pass)  # the other measurement succeeded
+    # a raised diagnostic is distinguishable from a skipped one: exactly its error keys
+    assert {k for k in current.quality if k in ENC_ERROR_KEYS} == set(error_keys)
+    assert all(current.quality[k] == 1.0 for k in error_keys)
