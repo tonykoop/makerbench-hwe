@@ -93,6 +93,8 @@ Known limitations of the bore checks (#994 review, advisory)
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 import math
 import re
 from typing import Any, Mapping
@@ -466,7 +468,7 @@ def advise_vessel(spec: Mapping[str, Any], mesh: trimesh.Trimesh) -> dict[str, A
 
 
 def _largest_body(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
-    bodies = [b for b in mesh.split(only_watertight=False) if len(b.faces)]
+    bodies = [b for b in _split_bodies(mesh) if len(b.faces)]
     if len(bodies) <= 1:
         return mesh
     return max(bodies, key=lambda b: abs(float(b.volume)) if b.is_watertight else 0.0)
@@ -694,7 +696,7 @@ def axial_gaps(mesh: trimesh.Trimesh, axis: int) -> list[dict[str, float]]:
     """Axial gaps between the bodies of a pipe (#980 review): spans along the axis that no
     body covers, between the first and last body. A pipe split into separated pieces has
     a gap; pieces that touch or overlap (a joint) do not."""
-    bodies = [b for b in mesh.split(only_watertight=False) if len(b.faces)]
+    bodies = [b for b in _split_bodies(mesh) if len(b.faces)]
     if len(bodies) < 2:
         return []
     spans = sorted((float(b.bounds[0][axis]), float(b.bounds[1][axis])) for b in bodies)
@@ -925,7 +927,7 @@ def bore_bodies(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, int, int]:
     its full extent; solid parts seated in or on the bore (a reed, a cork) are left out.
     Returns the combined mesh, the number of pieces and the number of bodies left out.
     """
-    bodies = [b for b in mesh.split(only_watertight=False) if len(b.faces)]
+    bodies = [b for b in _split_bodies(mesh) if len(b.faces)]
     if len(bodies) <= 1:
         return mesh, len(bodies), 0
     main = max(bodies, key=lambda b: abs(float(b.volume)) if b.is_watertight else 0.0)

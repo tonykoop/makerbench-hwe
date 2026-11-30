@@ -216,7 +216,7 @@ def _load_parts_from_stl(stl_path: Path) -> list[geo.PartMesh]:
         raise ValueError(f"Unexpected trimesh object: {type(loaded).__name__}")
     if len(merged.faces) == 0:
         raise ValueError("STL mesh has zero faces")
-    components = merged.split(only_watertight=False)
+    components = geo.split_bodies(merged)
     if not components:
         components = [merged]
     return [geo.PartMesh(name=f"body_{idx}", mesh=comp) for idx, comp in enumerate(components)]
