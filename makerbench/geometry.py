@@ -53,15 +53,58 @@ class MeshSection:
 
 
 # #1197: trimesh's ``split()`` defaults to ``repair=True``, which fills one-triangle and
-# quad holes in every component. A multi-body scene could then read open shells (and even
-# a lone two-triangle sheet) as watertight. Graders split without repair; the policy name is
-# recorded in regrade provenance so scores graded before and after the change are distinguishable.
+# quad holes in every component, so an open shell (or a lone two-triangle sheet) in a
+# multi-body scene could read as watertight. Graders never fill holes. They do handle the
+# one case where that repair was hiding a split artefact: two parts that touch face to
+# face share coincident vertices once the STL is loaded, and ``split()`` then peels each
+# copy of the shared face off as its own two-triangle sheet, leaving both parts open.
+# Those sheets are re-attached to the part whose open boundary they exactly close (with
+# consistent winding and positive volume). No face is ever invented. The policy name is
+# recorded in regrade provenance.
 BODY_SPLIT_POLICY = "no-repair-v1"
 
 
+def _boundary_key(mesh: trimesh.Trimesh) -> frozenset:
+    """Boundary edges of ``mesh`` as unordered pairs of rounded vertex coordinates."""
+    from trimesh.grouping import group_rows
+
+    edges = mesh.edges_sorted
+    if len(edges) == 0:
+        return frozenset()
+    boundary = edges[group_rows(edges, require_count=1)]
+    pts = np.round(np.asarray(mesh.vertices, dtype=float), 6)
+    return frozenset(frozenset((tuple(pts[a]), tuple(pts[b]))) for a, b in boundary)
+
+
+def _closes(body: trimesh.Trimesh, sheet: trimesh.Trimesh) -> trimesh.Trimesh | None:
+    merged = trimesh.util.concatenate([body, sheet])
+    merged.merge_vertices()
+    if merged.is_watertight and merged.is_winding_consistent and float(merged.volume) > 0:
+        return merged
+    return None
+
+
 def split_bodies(mesh: trimesh.Trimesh) -> list[trimesh.Trimesh]:
-    """Connected components of ``mesh`` as-is: never fills holes or invents faces (#1197)."""
-    return list(mesh.split(only_watertight=False, repair=False))
+    """Connected bodies of ``mesh``. Never fills holes; re-attaches coincident shared faces (#1197)."""
+    comps = list(mesh.split(only_watertight=False, repair=False))
+    open_idx = [i for i, c in enumerate(comps) if not c.is_watertight and len(c.faces)]
+    if len(open_idx) < 2:
+        return comps
+    keys = {i: _boundary_key(comps[i]) for i in open_idx}
+    used: set[int] = set()
+    # Larger open parts claim the sheet that closes them; sheets are tried smallest first.
+    for i in sorted(open_idx, key=lambda k: -len(comps[k].faces)):
+        if i in used or not keys[i]:
+            continue
+        for j in sorted(open_idx, key=lambda k: len(comps[k].faces)):
+            if j == i or j in used or keys[j] != keys[i]:
+                continue
+            closed = _closes(comps[i], comps[j])
+            if closed is not None:
+                comps[i] = closed
+                used.add(j)
+                break
+    return [c for k, c in enumerate(comps) if k not in used]
 
 
 def load_scene(path: str) -> list[PartMesh]:

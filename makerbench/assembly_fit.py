@@ -51,6 +51,8 @@ Incomplete
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 from typing import Any, Mapping
 
 import numpy as np
@@ -244,7 +246,7 @@ def advise(spec: Mapping[str, Any], mesh: trimesh.Trimesh) -> dict[str, Any]:
                 "incomplete_reason": "too_large", "faces": int(len(mesh.faces)),
                 "error": f"{len(mesh.faces)} faces (more than {MAX_FACES} are not measured, to keep the "
                          "advisory's memory bounded)"}
-    bodies = list(mesh.split(only_watertight=False, repair=False)) if len(mesh.faces) else []
+    bodies = _split_bodies(mesh) if len(mesh.faces) else []
     outward, owners, inverted = _parts_and_cavities(bodies)
     void_shells = sum(len(v) for v in owners.values())
     common = {**base, "family": FAMILY, "failures": [], "void_shells": void_shells, "tolerances": tolerances}

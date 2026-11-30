@@ -11,6 +11,8 @@ candidate's own rendered mesh against the public registry spec.
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 import json
 import re
 import shutil
@@ -340,7 +342,7 @@ def mesh_objective_gate(
         # Zero-area faces attached to a real body stay: they can be what stitches a
         # zero-width boundary loop closed, and removing them would un-close the body (#921).
         degenerate = drop_isolated_slivers(mesh)
-        bodies = mesh.split(only_watertight=False, repair=False)
+        bodies = _split_bodies(mesh)
         if len(bodies) == 0:
             bodies = [mesh]
         watertight_bodies = [body for body in bodies if geometry.is_watertight(body)]

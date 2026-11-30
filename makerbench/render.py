@@ -12,6 +12,8 @@ Two jobs:
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 import hashlib
 import json
 import os
@@ -557,7 +559,7 @@ def perceive(source: str, work_dir: str) -> dict:
         m = trimesh.load(cr.mesh_path, force="mesh")
         bbox_mm = [round(x, 3) for x in m.bounding_box.extents.tolist()]
         out["bbox_mm"] = bbox_mm
-        bodies = m.split(only_watertight=False, repair=False)
+        bodies = _split_bodies(m)
         out["metrics"] = {
             "mesh_extents_mm": bbox_mm,
             "body_count": len(bodies),

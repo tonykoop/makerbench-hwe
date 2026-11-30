@@ -25,6 +25,8 @@ Honest effects, one per probe:
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 import json
 import math
 import time
@@ -90,7 +92,7 @@ def measure_mesh(stl_path: Path) -> MeshMeasure:
         raise render.CompileError("mesh has no faces")
     bounds = loaded.bounds
     try:
-        bodies = len(loaded.split(only_watertight=False, repair=False)) or 1
+        bodies = len(_split_bodies(loaded)) or 1
     except Exception:  # noqa: BLE001 - splitting needs scipy/networkx; 1 is the honest floor
         bodies = 1
     lo = tuple(float(v) for v in bounds[0])

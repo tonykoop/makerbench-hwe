@@ -378,6 +378,11 @@ def check(spec: Mapping[str, Any], bodies: Sequence[trimesh.Trimesh],
         elif gap > tolerance:
             shown = f"> {SEARCH_MM:.0f}" if gap >= SEARCH_MM else _fmt_mm(gap)
             row.update(status="fail", reason="gap", sentence=f"{label}: {shown} mm gap — FAIL")
+        elif gap <= 0.0 and depth is None:
+            # #1197: the surfaces meet, but penetration depth needs both parts as closed solids.
+            # Contact and a too-deep interpenetration look identical here, so never call it a pass.
+            row.update(status="unknown", reason="penetration_unmeasurable",
+                       sentence=f"{label}: unknown (parts meet; penetration not measurable on an open part)")
         else:
             row["status"] = "pass"
             if depth is not None and depth > allowance:

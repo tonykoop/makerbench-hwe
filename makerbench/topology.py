@@ -38,6 +38,8 @@ Interfaces
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -69,7 +71,7 @@ def betti_numbers(mesh: trimesh.Trimesh) -> dict[str, Any]:
     mesh.merge_vertices()
     if not mesh.is_watertight or not mesh.is_winding_consistent:
         return {"ok": False, "error": "mesh is not closed and manifold; topology undefined"}
-    shells = mesh.split(only_watertight=False, repair=False)
+    shells = _split_bodies(mesh)
     depths = []
     for i, shell in enumerate(shells):
         probe = shell.vertices[:1]
