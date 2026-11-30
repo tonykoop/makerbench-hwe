@@ -34,9 +34,15 @@ ELEMENT_MM = 1.0
 SAMPLE_MM = 2.0
 #: Vertex x-positions closer than this are merged into one breakpoint (mm).
 BREAK_TOL_MM = 1e-3
-#: Above this many breakpoints, the profile is sampled on a fixed grid instead.
-MAX_BREAKPOINTS = 4000
-GRID_MM = 0.1
+#: Work budgets, independent of the bar's size. Vertex breakpoints above
+#: MAX_BREAKPOINTS are replaced by a uniform grid of that many stations; the
+#: taper grid never exceeds MAX_GRID stations; the FE model never exceeds
+#: MAX_ELEMENTS elements (longer bars get longer elements). So one bar costs at
+#: most MAX_BREAKPOINTS + MAX_GRID + 2 sections and a 2 * (MAX_ELEMENTS + 1) DOF solve.
+MAX_BREAKPOINTS = 1000
+MAX_GRID = 500
+MAX_ELEMENTS = 600
+MAX_SECTIONS = MAX_BREAKPOINTS + MAX_GRID + 2
 
 
 def _ring_moments(coords) -> tuple[float, float, float]:
@@ -88,9 +94,12 @@ def _breakpoints(mesh, x0: float, x1: float) -> np.ndarray:
     xs = np.unique(np.round(mesh.vertices[:, 0] / BREAK_TOL_MM) * BREAK_TOL_MM)
     xs = xs[(xs > x0 + BREAK_TOL_MM) & (xs < x1 - BREAK_TOL_MM)]
     if len(xs) > MAX_BREAKPOINTS:
-        xs = np.arange(x0 + GRID_MM, x1, GRID_MM)
-    grid = np.arange(x0, x1, SAMPLE_MM)[1:]
-    return np.unique(np.concatenate([[x0], xs, grid, [x1]]))
+        xs = np.linspace(x0, x1, MAX_BREAKPOINTS + 2)[1:-1]
+    n_grid = min(int((x1 - x0) / SAMPLE_MM), MAX_GRID)
+    grid = np.linspace(x0, x1, n_grid + 2)[1:-1] if n_grid > 0 else np.empty(0)
+    edges = np.unique(np.concatenate([[x0], xs, grid, [x1]]))
+    assert len(edges) - 1 <= MAX_SECTIONS
+    return edges
 
 
 def measured_profile(mesh) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -134,8 +143,9 @@ def _free_free_hz(lengths, ei, rho_a) -> float:
 
 
 def _elements(edges, area, inertia, length):
-    """Group the measured intervals into ~``ELEMENT_MM`` finite elements."""
-    n_el = max(int(round(length / ELEMENT_MM)), 8)
+    """Group the measured intervals into ~``ELEMENT_MM`` finite elements,
+    at most ``MAX_ELEMENTS`` of them."""
+    n_el = min(max(int(round(length / ELEMENT_MM)), 8), MAX_ELEMENTS)
     bounds = np.linspace(edges[0], edges[-1], n_el + 1)
     lengths, ei, rho_a = [], [], []
     for a, b in zip(bounds[:-1], bounds[1:]):

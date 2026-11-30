@@ -65,3 +65,19 @@ def test_narrow_slit_is_measured_not_skipped():
 def test_cut_through_bar_has_no_flexural_mode():
     two = trimesh.util.concatenate([_box(99, 25, 6), _box(100, 25, 6, at=(100, 0, 0))])
     assert bar_modal.section_pitch_ratio(two, 25, 6) == 0.0
+
+
+def test_work_is_bounded_for_a_very_long_bar(monkeypatch):
+    """#1203 review: sections and elements stay within fixed budgets however long the bar."""
+    calls = []
+    real = bar_modal.section_properties
+    monkeypatch.setattr(bar_modal, "section_properties",
+                        lambda mesh, x: calls.append(x) or real(mesh, x))
+    sizes = []
+    real_solve = bar_modal._free_free_hz
+    monkeypatch.setattr(bar_modal, "_free_free_hz",
+                        lambda le, ei, ra: sizes.append(len(le)) or real_solve(le, ei, ra))
+    ratio = bar_modal.section_pitch_ratio(_box(20000, 25, 6), 25, 6)  # a 20 m bar
+    assert ratio == pytest.approx(1.0, abs=1e-6)
+    assert len(calls) <= bar_modal.MAX_SECTIONS
+    assert sizes and max(sizes) <= bar_modal.MAX_ELEMENTS
