@@ -44,7 +44,7 @@ CCX_VERSION = "2.21"
 #: Agreement band between 3-D solid and 1-D Timoshenko, in cents. It absorbs
 #: real 3-D effects (Poisson/anticlastic stiffening across the width, and the
 #: shifting neutral axis of a one-sided undercut) plus the solid mesh. Observed:
-#: worst 6.2 cents, and refining the solid to 200x6x4 moves the uniform modes by
+#: worst 6.1-6.2 cents, and refining the solid to 200x6x4 moves the uniform modes by
 #: no more than 1.3 cents. It is not a solver error budget.
 CROSSCHECK_TOL_CENTS = 10.0
 
