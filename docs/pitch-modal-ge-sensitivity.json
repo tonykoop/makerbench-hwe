@@ -6,14 +6,14 @@
   "marimba_E_over_12.0": {
    "f1_shift_min": 0.8,
    "f1_shift_max": 2.4,
-   "ratio_shift_min": 7.8,
+   "ratio_shift_min": 7.5,
    "ratio_shift_max": 29.8,
    "designs": 6
   },
   "marimba_E_over_7.7": {
    "f1_shift_min": 1.6,
-   "f1_shift_max": 4.9,
-   "ratio_shift_min": 16.4,
+   "f1_shift_max": 5.1,
+   "ratio_shift_min": 15.6,
    "ratio_shift_max": 63.1,
    "designs": 6
   },
@@ -61,7 +61,7 @@
    "design": "2 mm recesses",
    "g_ratio": 12.0,
    "f1_shift_cents": 1.5,
-   "ratio_shift_cents": 15.2
+   "ratio_shift_cents": 14.2
   },
   {
    "task": "marimba",
@@ -70,8 +70,8 @@
    "note": "C4",
    "design": "2 mm recesses",
    "g_ratio": 7.7,
-   "f1_shift_cents": 3.0,
-   "ratio_shift_cents": 31.8
+   "f1_shift_cents": 3.1,
+   "ratio_shift_cents": 29.7
   },
   {
    "task": "marimba",
@@ -101,7 +101,7 @@
    "design": "2 mm recesses",
    "g_ratio": 12.0,
    "f1_shift_cents": 0.8,
-   "ratio_shift_cents": 7.8
+   "ratio_shift_cents": 7.5
   },
   {
    "task": "marimba",
@@ -110,8 +110,8 @@
    "note": "C#3",
    "design": "2 mm recesses",
    "g_ratio": 7.7,
-   "f1_shift_cents": 1.6,
-   "ratio_shift_cents": 16.4
+   "f1_shift_cents": 1.7,
+   "ratio_shift_cents": 15.6
   },
   {
    "task": "marimba",
@@ -141,7 +141,7 @@
    "design": "2 mm recesses",
    "g_ratio": 12.0,
    "f1_shift_cents": 2.4,
-   "ratio_shift_cents": 26.6
+   "ratio_shift_cents": 24.2
   },
   {
    "task": "marimba",
@@ -150,8 +150,8 @@
    "note": "G4",
    "design": "2 mm recesses",
    "g_ratio": 7.7,
-   "f1_shift_cents": 4.9,
-   "ratio_shift_cents": 56.2
+   "f1_shift_cents": 5.1,
+   "ratio_shift_cents": 51.2
   },
   {
    "task": "tongue",
