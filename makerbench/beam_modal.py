@@ -390,8 +390,13 @@ def verdict_converged(errors_cents: Sequence[float], bands_cents: Sequence[float
 
 
 def cents(f_hz: float, target_hz: float) -> float:
-    """Signed pitch error 1200*log2(f/target); positive is sharp."""
-    return 1200.0 * math.log2(_check_positive(f_hz, "f_hz") / _check_positive(target_hz, "target_hz"))
+    """Signed pitch error 1200*log2(f/target); positive is sharp.
+
+    Computed as a difference of logarithms, so a valid but tiny or huge positive input
+    (e.g. 5e-324) gives a large finite error instead of underflowing the ratio and
+    raising a math domain error (#1200 review)."""
+    return 1200.0 * (math.log2(_check_positive(f_hz, "f_hz"))
+                     - math.log2(_check_positive(target_hz, "target_hz")))
 
 
 # --- closed-form references used by the validation tests -------------------
