@@ -88,3 +88,81 @@ def test_published_values_and_derived_cents():
         nominal = d["to_nominal_c4_1_4_10"]
         assert nominal["measured_minus_design_cents"] == pytest.approx(
             [bm.cents(m, s) for m, s in zip(meas, nominal["simulated_hz"])], abs=0.01)
+
+
+# --- canonical-write guard: partial runs never overwrite the published evidence ------
+
+import copy  # noqa: E402
+import subprocess  # noqa: E402
+
+CANONICAL_BYTES = (REPO / "docs" / "pitch-modal-literature-check.json").read_bytes()
+CCX_KEY = "case_a_ccx_extrusion"
+SENTINEL = '{"sentinel": "published evidence"}\n'
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    """Point the script's canonical path at a tmp file and stub the slow solves."""
+    canonical = tmp_path / "docs" / "pitch-modal-literature-check.json"
+    canonical.parent.mkdir()
+    canonical.write_text(SENTINEL)
+    monkeypatch.setattr(lit, "OUT", canonical)
+    monkeypatch.setattr(lit, "case_a", lambda: copy.deepcopy(A))
+    monkeypatch.setattr(lit, "case_b", lambda: copy.deepcopy(B))
+    monkeypatch.setattr(lit, "ccx_extrusion", lambda a: copy.deepcopy(DOC[CCX_KEY]))
+    monkeypatch.setattr(lit.shutil, "which", lambda name: f"/stub/bin/{name}")
+    return canonical
+
+
+def test_explicit_ccx_without_executable_fails_and_leaves_canonical(sandbox, monkeypatch, capsys):
+    monkeypatch.setattr(lit.shutil, "which", lambda name: None)
+    assert lit.main(["--ccx"]) != 0
+    assert "ccx is not on PATH" in capsys.readouterr().err
+    assert sandbox.read_text() == SENTINEL
+    assert sorted(p.name for p in sandbox.parent.iterdir()) == [sandbox.name]
+
+
+def test_explicit_ccx_failing_run_fails_and_leaves_canonical(sandbox, monkeypatch, capsys):
+    def boom(a):
+        raise subprocess.CalledProcessError(1, ["ccx", "bar"])
+
+    monkeypatch.setattr(lit, "ccx_extrusion", boom)
+    assert lit.main(["--ccx"]) != 0
+    assert "CalculiX extrusion failed" in capsys.readouterr().err
+    assert sandbox.read_text() == SENTINEL
+    assert sorted(p.name for p in sandbox.parent.iterdir()) == [sandbox.name]
+
+
+def test_no_flag_run_writes_flagged_partial_not_canonical(sandbox):
+    assert lit.main([]) == 0
+    assert sandbox.read_text() == SENTINEL
+    partial = lit.partial_path(sandbox)
+    assert partial.name == "pitch-modal-literature-check.partial.json"
+    doc = json.loads(partial.read_text())
+    assert doc["partial"] is True and doc["missing_evidence"] == [CCX_KEY]
+    assert CCX_KEY not in doc
+
+
+def test_no_flag_run_refuses_explicit_canonical_out(sandbox):
+    assert lit.main(["--out", str(sandbox)]) != 0
+    assert sandbox.read_text() == SENTINEL
+
+
+def test_canonical_write_refuses_incomplete_payload(sandbox):
+    incomplete = {k: v for k, v in DOC.items() if k != CCX_KEY}
+    with pytest.raises(lit.IncompleteEvidence, match=CCX_KEY):
+        lit.write_report(incomplete, sandbox)
+    flagged = dict(DOC, partial=True)
+    with pytest.raises(lit.IncompleteEvidence, match="partial"):
+        lit.write_report(flagged, sandbox)
+    drifted = copy.deepcopy(DOC)
+    drifted[CCX_KEY]["solid_minus_beam_cents"][0] = 1.23  # docs cite +9.76
+    with pytest.raises(lit.IncompleteEvidence, match="docs say"):
+        lit.write_report(drifted, sandbox)
+    assert sandbox.read_text() == SENTINEL
+
+
+def test_complete_ccx_run_writes_canonical_byte_identical(sandbox):
+    assert lit.main(["--ccx"]) == 0
+    assert sandbox.read_bytes() == CANONICAL_BYTES
+    assert sorted(p.name for p in sandbox.parent.iterdir()) == [sandbox.name]

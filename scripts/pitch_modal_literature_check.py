@@ -17,8 +17,15 @@ of shape.
      (Adams), 406 x 58 mm, 24 mm max / 6 mm min thickness, rosewood after
      Bork et al. (1999), with E_x = 23.0 GPa and G_xz = 3.0 GPa.
 
-Writes ``docs/pitch-modal-literature-check.json``. ``--ccx`` adds an optional
-CalculiX 3-D extrusion of the case-A designs (isotropic solid; needs ccx on PATH).
+``--ccx`` adds the CalculiX 3-D extrusion of the case-A design (isotropic solid;
+needs ccx on PATH) and writes the complete report to the canonical
+``docs/pitch-modal-literature-check.json``. The docs cite numbers from every block,
+so a canonical write requires the complete evidence set: the payload is validated
+(every block present, every docs-cited number resolving and matching) and written
+atomically. ``--ccx`` with CalculiX unavailable or failing exits non-zero and writes
+nothing. Without ``--ccx`` the report is partial: it is flagged ``"partial": true``
+and written to ``docs/pitch-modal-literature-check.partial.json`` (or ``--out``),
+never to the canonical path.
 """
 
 from __future__ import annotations
@@ -39,6 +46,16 @@ sys.path.insert(0, str(REPO))
 from makerbench import beam_modal as bm  # noqa: E402
 
 OUT = REPO / "docs" / "pitch-modal-literature-check.json"
+#: The doc whose ``<!-- claim: ... source: docs/pitch-modal-literature-check.json#... -->``
+#: citations a canonical write must still satisfy.
+CLAIMS_DOC = REPO / "docs" / "PITCH_MODAL_TASKS.md"
+CLAIM_SOURCE = "docs/pitch-modal-literature-check.json"
+#: Every block the canonical report must carry; the CalculiX block is the one a run
+#: without ``--ccx`` (or with ccx unavailable) cannot produce.
+CASE_A_KEY = "case_a_beaton_scavone_2022_prototype2"
+CASE_B_KEY = "case_b_beaton_scavone_2021_rosewood_f3"
+CCX_KEY = "case_a_ccx_extrusion"
+REQUIRED_BLOCKS = (CASE_A_KEY, CASE_B_KEY, CCX_KEY)
 SCHEMA = "makerbench-pitch-modal-literature-check-v1"
 
 #: Parametrisation, in half-length coordinate u = |x - L/2| / (L/2): free thicknesses
@@ -218,11 +235,108 @@ def ccx_extrusion(a: dict) -> dict:
             "measured_minus_solid_cents": cents_vs(solid, PROTO2["measured_hz"])}
 
 
+class IncompleteEvidence(ValueError):
+    """The payload lacks evidence the canonical report (and the docs) rely on."""
+
+
+def partial_path(canonical: Path) -> Path:
+    return canonical.with_name(canonical.name.removesuffix(".json") + ".partial.json")
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    return Path(a).resolve() == Path(b).resolve()
+
+
+def validate_complete(doc: dict, claims_doc: Path | None = None) -> None:
+    """Raise :class:`IncompleteEvidence` unless ``doc`` is a complete report.
+
+    Complete means: not flagged partial, every required block present, the CalculiX
+    block carrying three finite numbers per series and, when ``claims_doc`` is given,
+    every claim it cites from the canonical report resolving in ``doc`` to the cited
+    value (half a unit of the displayed last digit, as ``check_showcase_claims``).
+    """
+    import math
+
+    problems = []
+    if doc.get("partial"):
+        problems.append("payload is flagged partial")
+    if doc.get("schema") != SCHEMA:
+        problems.append(f"schema is {doc.get('schema')!r}, expected {SCHEMA!r}")
+    problems += [f"missing block {k!r}" for k in REQUIRED_BLOCKS if k not in doc]
+    ccx = doc.get(CCX_KEY)
+    if isinstance(ccx, dict):
+        for series in ("ccx_hz", "solid_minus_beam_cents", "measured_minus_solid_cents"):
+            vals = ccx.get(series)
+            if not (isinstance(vals, list) and len(vals) == 3
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                            and math.isfinite(v) for v in vals)):
+                problems.append(f"{CCX_KEY}/{series} is not three finite numbers: {vals!r}")
+    elif CCX_KEY in doc:
+        problems.append(f"{CCX_KEY} is not an object")
+    if claims_doc is not None and not problems:
+        sys.path.insert(0, str(REPO / "scripts"))
+        import check_showcase_claims as claims
+
+        text = Path(claims_doc).read_text(encoding="utf-8")
+        cited = 0
+        for m in claims.CLAIM_RE.finditer(text):
+            path, _, selector = m.group("source").strip().partition("#")
+            if path != CLAIM_SOURCE:
+                continue
+            cited += 1
+            try:
+                got = claims.resolve_json(doc, selector)
+            except claims.SourceError as exc:
+                problems.append(f"cited {selector} ({m.group('value')}): {exc}")
+                continue
+            tol = float(m.group("tol")) if m.group("tol") else None
+            if not claims.compare(m.group("value"), got, tol)[0]:
+                problems.append(f"cited {selector} is {got}, docs say {m.group('value')}")
+        if cited == 0:
+            problems.append(f"no claims citing {CLAIM_SOURCE} found in {claims_doc}")
+    if problems:
+        raise IncompleteEvidence("; ".join(problems))
+
+
+def write_atomic(path: Path, doc: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(doc, indent=1) + "\n")
+        os.chmod(tmp, 0o644)  # mkstemp creates 0600; keep the report world-readable
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def write_report(doc: dict, out: Path, canonical: Path | None = None) -> None:
+    """Write ``doc`` to ``out``; the canonical path only takes a validated complete report."""
+    canonical = OUT if canonical is None else canonical
+    if _same_path(out, canonical):
+        validate_complete(doc, CLAIMS_DOC)
+    elif not doc.get("partial"):
+        validate_complete(doc)
+    write_atomic(out, doc)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--ccx", action="store_true", help="add the optional CalculiX extrusion (needs ccx)")
-    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--ccx", action="store_true",
+                    help="add the CalculiX extrusion (needs ccx) and write the complete, canonical report")
+    ap.add_argument("--out", type=Path, default=None,
+                    help="output path (default: the canonical report with --ccx, "
+                         "else its .partial.json sibling)")
     args = ap.parse_args(argv)
+    out = args.out if args.out is not None else (OUT if args.ccx else partial_path(OUT))
+    if not args.ccx and _same_path(out, OUT):
+        print(f"refusing to write a partial report (no --ccx) to the canonical {OUT}", file=sys.stderr)
+        return 2
+    if args.ccx and shutil.which("ccx") is None:
+        print("error: --ccx requested but ccx is not on PATH; nothing written", file=sys.stderr)
+        return 2
     doc = {"schema": SCHEMA, "gate": False,
            "note": "partial literature consistency check; reports numbers, not a grading gate. "
                    "Published undercut shapes are 3-D figures and are not reproduced: this checks "
@@ -235,14 +349,25 @@ def main(argv=None) -> int:
                                               "for u >= u_c (u_c free); linear between; representative "
                                               "= feasible solution with the largest minimum thickness"},
            "feasible_if_all_residuals_within_cents": FEASIBLE_CENTS,
-           "case_a_beaton_scavone_2022_prototype2": case_a(),
-           "case_b_beaton_scavone_2021_rosewood_f3": case_b()}
+           CASE_A_KEY: case_a(),
+           CASE_B_KEY: case_b()}
     if args.ccx:
-        if shutil.which("ccx") is None:
-            print("ccx not on PATH; skipping the 3-D extrusion", file=sys.stderr)
-        else:
-            doc["case_a_ccx_extrusion"] = ccx_extrusion(doc["case_a_beaton_scavone_2022_prototype2"])
-    args.out.write_text(json.dumps(doc, indent=1) + "\n")
+        try:
+            doc[CCX_KEY] = ccx_extrusion(doc[CASE_A_KEY])
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError, KeyError) as exc:
+            print(f"error: CalculiX extrusion failed ({type(exc).__name__}: {exc}); nothing written",
+                  file=sys.stderr)
+            return 2
+    else:
+        doc["partial"] = True
+        doc["missing_evidence"] = [CCX_KEY]
+    try:
+        write_report(doc, out)
+    except IncompleteEvidence as exc:
+        print(f"error: refusing to write {out}: {exc}", file=sys.stderr)
+        return 2
+    if doc.get("partial"):
+        print(f"wrote PARTIAL report (no CalculiX evidence) to {out}", file=sys.stderr)
     print(json.dumps({k: v for k, v in doc.items() if k.startswith("case")}, indent=1)[:6000])
     return 0
 
