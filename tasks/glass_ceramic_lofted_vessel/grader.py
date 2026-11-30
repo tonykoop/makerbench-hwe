@@ -15,7 +15,8 @@ The DFM moat is intentionally deterministic and public-param-derived:
     height x azimuth grid (``geometry.radial_wall_samples``). The grid covers
     every vertex height between the base fillet and the rim, so a thin band of
     any height is sampled. Missing and ambiguous rays are tallied, coverage is
-    required, and the thinnest valid sample must be within the seeded wall
+    required per height, per azimuth and in total (the same floors as the
+    Blender matchup sampler in #1181), and the thinnest valid sample must be within the seeded wall
     variation of the nominal wall. Total volume alone let 0.1 mm bands pass
     when thick walls elsewhere made up the volume.
   - thermal_stress_measured (#1194): the thickest measured radial wall over
@@ -48,8 +49,6 @@ WALL_AZIMUTHS = 32
 WALL_FACET_TOL_MM = 0.25         # chord/faceting slack on the thin side
 WALL_RIM_MARGIN_MM = 1.0         # skip rim rounding
 WALL_FLOOR_MARGIN_MM = 1.0       # extra skip above the base fillet
-MIN_HEIGHT_COVERAGE = 0.75       # valid fraction of azimuths at every height
-MIN_TOTAL_COVERAGE = 0.9         # valid fraction of all rays
 OPEN_TOP_RING_FRACTION = 0.5     # ring of drop rays at this fraction of the inner rim radius
 OPEN_TOP_RAYS = 8
 
@@ -256,11 +255,9 @@ def _measured_wall(mesh: trimesh.Trimesh, p: dict) -> dict:
         out["detail"] = "wall not measurable (no sample heights or not watertight)"
         return out
     s = geo.radial_wall_samples(mesh, heights, azimuths=WALL_AZIMUTHS)
-    need_h = math.ceil(MIN_HEIGHT_COVERAGE * WALL_AZIMUTHS)
-    heights_ok = all(c >= need_h for c in s["valid_per_height"])
-    coverage = len(s["walls"]) / s["expected"] if s["expected"] else 0.0
-    covered = bool(len(s["walls"])) and heights_ok and coverage >= MIN_TOTAL_COVERAGE
-    out.update(coverage=round(coverage, 4), missing=s["missing"], ambiguous=s["ambiguous"])
+    cov = geo.wall_coverage(s)  # per-height, per-azimuth and total floors (as #1181)
+    covered = cov["ok"]
+    out.update(coverage=round(cov["total"], 4), missing=s["missing"], ambiguous=s["ambiguous"])
     if len(s["walls"]):
         w = s["walls"]
         out.update(min=round(float(w.min()), 3), max=round(float(w.max()), 3),
@@ -272,7 +269,9 @@ def _measured_wall(mesh: trimesh.Trimesh, p: dict) -> dict:
     out["detail"] = (
         f"measured wall min={out['min']} median={out['median']} max={out['max']} mm "
         f"(nominal {nominal}) over {len(heights)} heights x {WALL_AZIMUTHS} azimuths, "
-        f"coverage={out['coverage']:.3f}, missing={out['missing']}, ambiguous={out['ambiguous']}"
+        f"coverage={out['coverage']:.3f} (heights {cov['heights_covered']}/{cov['heights']}, "
+        f"azimuths {cov['azimuths_covered']}/{cov['azimuths']}), "
+        f"missing={out['missing']}, ambiguous={out['ambiguous']}"
         + ("" if covered else " [coverage too low]"))
     return out
 

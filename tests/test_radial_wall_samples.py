@@ -51,3 +51,34 @@ def test_sampling_heights_catch_a_band_thinner_than_the_grid():
 
 def test_sampling_heights_empty_range():
     assert len(geo.sampling_heights(_tube(), 50.0, 40.0)) == 0
+
+
+def _wedge(a0_deg, a1_deg, z0, z1, r=200.0):
+    """A prism over the angular sector [a0, a1] from the axis outward."""
+    a = np.radians(np.linspace(a0_deg, a1_deg, 8))
+    pts = [(0.0, 0.0)] + [(r * np.cos(t), r * np.sin(t)) for t in a]
+    from shapely.geometry import Polygon
+
+    prism = trimesh.creation.extrude_polygon(Polygon(pts), height=z1 - z0)
+    prism.apply_translation([0, 0, z0])
+    return prism
+
+
+def test_full_coverage_tube_passes_all_three_floors():
+    s = geo.radial_wall_samples(_tube(), np.linspace(10, 90, 9), azimuths=32)
+    cov = geo.wall_coverage(s)
+    assert cov["ok"] and cov["azimuths_covered"] == 32 and cov["heights_covered"] == 9
+
+
+def test_one_sided_gap_at_every_height_fails_azimuth_coverage():
+    """#1204 review: 3 of 32 rays pass through a full-height slot on one side.
+    Every height still has 29/32 valid (>= 75%) and the total is 90.6% (>= 90%),
+    so only the per-azimuth floor catches the unmeasured sector."""
+    slotted = _tube().difference(_wedge(0.0, 33.75, -1.0, 101.0))
+    s = geo.radial_wall_samples(slotted, np.linspace(10, 90, 9), azimuths=32)
+    assert all(c == 29 for c in s["valid_per_height"])
+    cov = geo.wall_coverage(s)
+    assert cov["total"] >= geo.WALL_MIN_TOTAL_COVERAGE
+    assert cov["heights_covered"] == cov["heights"]
+    assert cov["azimuths_covered"] == 29
+    assert cov["ok"] is False
