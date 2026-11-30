@@ -31,25 +31,25 @@
  "summary": {
   "marimba_E_over_16": {
    "g": "G = E/16 (the pre-#1208 assumption)",
-   "f1_shift_min": -2.9,
+   "f1_shift_min": -3.0,
    "f1_shift_max": -0.9,
    "ratio_shift_min": -30.2,
-   "ratio_shift_max": -9.0,
+   "ratio_shift_max": -8.5,
    "designs": 6
   },
   "marimba_G_x0.75": {
    "g": "0.75 x published G_LR",
-   "f1_shift_min": -2.2,
+   "f1_shift_min": -2.3,
    "f1_shift_max": -0.7,
    "ratio_shift_min": -25.1,
-   "ratio_shift_max": -7.3,
+   "ratio_shift_max": -7.0,
    "designs": 6
   },
   "marimba_G_x1.25": {
    "g": "1.25 x published G_LR",
    "f1_shift_min": 0.4,
-   "f1_shift_max": 1.3,
-   "ratio_shift_min": 4.4,
+   "f1_shift_max": 1.4,
+   "ratio_shift_min": 4.2,
    "ratio_shift_max": 15.5,
    "designs": 6
   },
@@ -130,8 +130,8 @@
    "note": "C4",
    "design": "2 mm recesses",
    "g": "E_over_16",
-   "f1_shift_cents": -2.9,
-   "ratio_shift_cents": -28.1
+   "f1_shift_cents": -3.0,
+   "ratio_shift_cents": -26.4
   },
   {
    "task": "marimba",
@@ -141,7 +141,7 @@
    "design": "2 mm recesses",
    "g": "G_x0.75",
    "f1_shift_cents": -0.9,
-   "ratio_shift_cents": -8.7
+   "ratio_shift_cents": -8.2
   },
   {
    "task": "marimba",
@@ -150,8 +150,8 @@
    "note": "C4",
    "design": "2 mm recesses",
    "g": "G_x1.25",
-   "f1_shift_cents": 0.5,
-   "ratio_shift_cents": 5.3
+   "f1_shift_cents": 0.6,
+   "ratio_shift_cents": 5.0
   },
   {
    "task": "marimba",
@@ -190,8 +190,8 @@
    "note": "G4",
    "design": "2 mm recesses",
    "g": "E_over_16",
-   "f1_shift_cents": -2.5,
-   "ratio_shift_cents": -25.5
+   "f1_shift_cents": -2.6,
+   "ratio_shift_cents": -23.4
   },
   {
    "task": "marimba",
@@ -200,8 +200,8 @@
    "note": "G4",
    "design": "2 mm recesses",
    "g": "G_x0.75",
-   "f1_shift_cents": -2.2,
-   "ratio_shift_cents": -22.6
+   "f1_shift_cents": -2.3,
+   "ratio_shift_cents": -20.8
   },
   {
    "task": "marimba",
@@ -210,8 +210,8 @@
    "note": "G4",
    "design": "2 mm recesses",
    "g": "G_x1.25",
-   "f1_shift_cents": 1.3,
-   "ratio_shift_cents": 13.9
+   "f1_shift_cents": 1.4,
+   "ratio_shift_cents": 12.8
   },
   {
    "task": "marimba",
@@ -251,7 +251,7 @@
    "design": "2 mm recesses",
    "g": "E_over_16",
    "f1_shift_cents": -0.9,
-   "ratio_shift_cents": -9.0
+   "ratio_shift_cents": -8.5
   },
   {
    "task": "marimba",
@@ -261,7 +261,7 @@
    "design": "2 mm recesses",
    "g": "G_x0.75",
    "f1_shift_cents": -0.8,
-   "ratio_shift_cents": -7.3
+   "ratio_shift_cents": -7.0
   },
   {
    "task": "marimba",
@@ -271,7 +271,7 @@
    "design": "2 mm recesses",
    "g": "G_x1.25",
    "f1_shift_cents": 0.5,
-   "ratio_shift_cents": 4.4
+   "ratio_shift_cents": 4.2
   },
   {
    "task": "tongue",
