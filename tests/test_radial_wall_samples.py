@@ -82,3 +82,80 @@ def test_one_sided_gap_at_every_height_fails_azimuth_coverage():
     assert cov["heights_covered"] == cov["heights"]
     assert cov["azimuths_covered"] == 29
     assert cov["ok"] is False
+
+
+def _reference_sampling_heights(mesh, z_lo, z_hi, *, grid_mm=2.0, max_heights=400):
+    """The pre-budget implementation, kept to pin in-budget outputs byte-identical."""
+    if z_hi <= z_lo:
+        return np.empty(0)
+    zs = np.unique(np.round(np.asarray(mesh.vertices)[:, 2], 3))
+    zs = zs[(zs > z_lo) & (zs < z_hi)]
+    levels = np.unique(np.concatenate([[z_lo], zs, [z_hi]]))
+    mids = (levels[:-1] + levels[1:]) / 2.0
+    grid = np.arange(z_lo + grid_mm / 2.0, z_hi, grid_mm)
+    out = np.unique(np.concatenate([mids, grid]))
+    if len(out) > max_heights:
+        out = np.linspace(z_lo, z_hi, max_heights + 2)[1:-1]
+    return out
+
+
+def _arange_budget(monkeypatch, limit):
+    """Fail if np.arange is asked for more than ``limit`` elements."""
+    real = np.arange
+
+    def spy(start, stop=None, step=1, *a, **k):
+        if stop is not None:
+            n = int(np.ceil((stop - start) / step))
+            assert n <= limit, f"np.arange asked for {n} elements (> {limit})"
+        return real(start, stop, step, *a, **k)
+
+    monkeypatch.setattr(np, "arange", spy)
+
+
+def test_sampling_heights_budget_applies_before_grid_allocation(monkeypatch):
+    # a 2,000 mm span on a 2 mm grid with a cap of four heights
+    _arange_budget(monkeypatch, 10)
+    heights = geo.sampling_heights(_tube(), 0.0, 2000.0, grid_mm=2.0, max_heights=4)
+    assert np.array_equal(heights, np.linspace(0.0, 2000.0, 6)[1:-1])
+
+
+def test_sampling_heights_huge_span_is_bounded(monkeypatch):
+    # a unit/scale error: 1e12 mm span must not build a 5e11-element grid
+    _arange_budget(monkeypatch, 1000)
+    heights = geo.sampling_heights(_tube(), 1.0, 1e12)
+    assert len(heights) == 400
+    assert np.array_equal(heights, np.linspace(1.0, 1e12, 402)[1:-1])
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"z_lo": float("nan"), "z_hi": 10.0},
+    {"z_lo": 0.0, "z_hi": float("inf")},
+    {"z_lo": -1e308, "z_hi": 1e308},  # finite ends, overflowing span
+    {"z_lo": 0.0, "z_hi": 10.0, "grid_mm": 0.0},
+    {"z_lo": 0.0, "z_hi": 10.0, "grid_mm": -2.0},
+    {"z_lo": 0.0, "z_hi": 10.0, "grid_mm": float("nan")},
+])
+def test_sampling_heights_rejects_non_finite_or_non_positive_inputs(kwargs):
+    with pytest.raises(ValueError, match="must be finite"):
+        geo.sampling_heights(_tube(), **kwargs)
+
+
+@pytest.mark.parametrize("z_lo, z_hi, grid_mm, max_heights", [
+    (1.0, 99.0, 2.0, 400),      # default-shaped, mids + grid
+    (1.0, 99.0, 5.0, 400),
+    (10.0, 90.0, 2.0, 20),      # over budget via the grid, near the estimate
+    (0.0, 802.0, 2.0, 400),     # grid exactly at the threshold
+    (0.0, 804.0, 2.0, 400),
+    (0.0, 806.0, 2.0, 400),
+    (0.0, 800.5, 2.0, 400),
+    (0.3, 0.9, 2.0, 400),       # span thinner than half a grid step
+    (50.0, 40.0, 2.0, 400),     # empty range
+    (2.0, 98.0, 0.1, 400),      # many grid points, over budget
+])
+def test_sampling_heights_in_budget_outputs_unchanged(z_lo, z_hi, grid_mm, max_heights):
+    mesh = _tube()
+    got = geo.sampling_heights(mesh, z_lo, z_hi, grid_mm=grid_mm, max_heights=max_heights)
+    want = _reference_sampling_heights(mesh, z_lo, z_hi, grid_mm=grid_mm,
+                                       max_heights=max_heights)
+    assert got.dtype == want.dtype and got.shape == want.shape
+    assert got.tobytes() == want.tobytes()
