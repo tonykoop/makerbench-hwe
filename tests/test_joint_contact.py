@@ -249,3 +249,12 @@ def test_an_over_budget_joint_is_unknown_within_bounded_memory(tmp_path):
                           env={"PYTHONPATH": str(root), "PATH": "/usr/bin:/bin", "OPENBLAS_NUM_THREADS": "1"}, cwd=root)
     assert proc.returncode == 0, proc.stderr[-2000:]
     assert proc.stdout.strip() == "unknown | top↔bottom: unknown (too dense)"
+
+
+def test_meeting_parts_with_unmeasurable_penetration_are_unknown_not_pass(monkeypatch):
+    """#1197 review: losing solid geometry must not read as a passing penetration check."""
+    monkeypatch.setattr(jc.assembly_fit, "_manifold", lambda mesh: None)  # as if every part were open
+    report = jc.check(_spec(), _harp(neck_bottom=60.0))
+    neck = _by(report)["neck↔hull"]
+    assert neck["status"] == "unknown" and neck["reason"] == "penetration_unmeasurable"
+    assert report["status"] != "pass" and jc.sub_score(report) is None
