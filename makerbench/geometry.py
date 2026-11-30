@@ -238,6 +238,108 @@ def estimate_min_wall_mm(
     return float(dists.min()) if len(dists) else float("inf")
 
 
+#: Lattice spacing (mm) for :func:`min_wall_lattice_mm`. A square lattice of spacing h in a
+#: face's plane puts a point inside every disc of diameter sqrt(2)*h on that face, so 1.0 mm
+#: guarantees that any thin region whose surface contains a 1.42 mm disc on one planar
+#: face is sampled (#1196).
+WALL_LATTICE_SPACING_MM = 1.0
+#: Rays per ``_first_hits`` call for the lattice. The lattice casts several times as many
+#: rays as the 4000-sample estimator, so it uses smaller chunks to keep the pure-Python
+#: caster's ray x candidate arrays inside the upload worker's address-space cap. Results
+#: are per ray, so chunking changes memory only, not values.
+WALL_LATTICE_RAY_CHUNK = 250
+# Lattice anchor offset (fractions of the spacing) and edge margin (mm). Anchoring at a
+# vertex on an integer pitch puts samples exactly on the edges of axis-aligned CAD faces,
+# where the inward ray grazes the neighbouring face and reads a false thin wall. The
+# irrational offset moves the lattice off those edges, and samples within the margin of
+# a face edge are dropped. The disc guarantee holds for discs at least the margin from
+# an edge.
+_LATTICE_OFFSET = (0.3819660112501051, 0.6180339887498949)
+_LATTICE_EDGE_MARGIN_MM = 1e-4
+
+
+def wall_lattice_points(mesh: trimesh.Trimesh, spacing_mm: float = WALL_LATTICE_SPACING_MM
+                        ) -> tuple[np.ndarray, np.ndarray]:
+    """Deterministic surface samples: each face's centroid plus a square lattice of spacing
+    ``spacing_mm`` in the face's own plane, anchored at its first vertex along its first edge.
+
+    Returns ``(points, face_index)``. No randomness, and no dependence on a seed or on face
+    order, beyond the canonical vertex order of each face. Every face (including the tiny
+    faces a boolean pocket introduces) gets at least its centroid. A thin region containing
+    a disc of diameter ``sqrt(2) * spacing_mm`` on one planar face contains a lattice point.
+    """
+    if spacing_mm <= 0:
+        raise ValueError("spacing_mm must be positive")
+    tris = np.asarray(mesh.triangles, dtype=np.float64)
+    pts = [tris.mean(axis=1)]
+    idx = [np.arange(len(tris))]
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    ab, ac = b - a, c - a
+    len_ab = np.linalg.norm(ab, axis=1)
+    normal = np.cross(ab, ac)
+    nlen = np.linalg.norm(normal, axis=1)
+    ok = (len_ab > 1e-12) & (nlen > 1e-12)
+    for f in np.nonzero(ok)[0]:
+        u = ab[f] / len_ab[f]
+        v = np.cross(normal[f] / nlen[f], u)
+        # triangle in its own 2D frame: (0,0), (|ab|,0), (ac.u, ac.v)
+        cx, cy = float(ac[f] @ u), float(ac[f] @ v)
+        xmin, xmax = min(0.0, cx), max(len_ab[f], cx)
+        ymax = cy
+        if ymax <= 0:
+            continue
+        ox, oy = (_LATTICE_OFFSET[0] * spacing_mm, _LATTICE_OFFSET[1] * spacing_mm)
+        xs = (np.arange(np.floor(xmin / spacing_mm) - 1, np.ceil(xmax / spacing_mm) + 1)
+              * spacing_mm + ox)
+        ys = np.arange(-1, np.ceil(ymax / spacing_mm) + 1) * spacing_mm + oy
+        if len(xs) * len(ys) <= 1:
+            continue
+        gx, gy = np.meshgrid(xs, ys)
+        gx, gy = gx.ravel(), gy.ravel()
+        # inside test against (0,0), (L,0), (cx,cy) with a distance margin to each edge
+        L = len_ab[f]
+        m = _LATTICE_EDGE_MARGIN_MM
+        e2 = np.hypot(cx - L, cy)          # edge (L,0)->(cx,cy)
+        e3 = np.hypot(cx, cy)              # edge (cx,cy)->(0,0)
+        d1 = gy                                                     # to edge (0,0)->(L,0)
+        d2 = ((cx - L) * (gy - 0.0) - cy * (gx - L)) / e2           # signed, inside > 0
+        d3 = (-cx * (gy - cy) + cy * (gx - cx)) / e3            # signed, inside > 0
+        inside = (d1 > m) & (d2 > m) & (d3 > m)
+        if inside.any():
+            pts.append(a[f] + np.outer(gx[inside], u) + np.outer(gy[inside], v))
+            idx.append(np.full(int(inside.sum()), f))
+    return np.vstack(pts), np.concatenate(idx)
+
+
+def min_wall_lattice_mm(mesh: trimesh.Trimesh, spacing_mm: float = WALL_LATTICE_SPACING_MM) -> float:
+    """Thinnest wall from inward rays cast at :func:`wall_lattice_points`.
+
+    The same ray measurement as :func:`estimate_min_wall_mm` (origin 1 um inside the surface,
+    cast along the inward face normal, batched through ``_first_hits``), but the samples are a
+    deterministic lattice rather than a seeded random draw. A thin spot cannot escape by
+    sampling luck: see ``WALL_LATTICE_SPACING_MM`` for the guaranteed detectable size.
+    Sampling runs on :func:`canonical_mesh` (order-independent) and the cast on the
+    original mesh, as with the canonical random sampler. ``0.0`` for a non-watertight mesh.
+    """
+    if not mesh.is_watertight:
+        return 0.0
+    canon = canonical_mesh(mesh)
+    points, face_idx = wall_lattice_points(canon, spacing_mm)
+    normals = canon.face_normals[face_idx]
+    origins = points - normals * 1e-3
+    best = float("inf")
+    for start in range(0, len(origins), WALL_LATTICE_RAY_CHUNK):
+        o = origins[start:start + WALL_LATTICE_RAY_CHUNK]
+        locations, index_ray = _first_hits(mesh, o, -normals[start:start + WALL_LATTICE_RAY_CHUNK])
+        if len(locations) == 0:
+            continue
+        dists = np.linalg.norm(np.asarray(locations) - o[index_ray], axis=1)
+        dists = dists[dists > 1e-4]
+        if len(dists):
+            best = min(best, float(dists.min()))
+    return best
+
+
 def canonical_mesh(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     """The same surface with an order-independent layout, for seeded sampling.
 
