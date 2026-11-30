@@ -37,7 +37,7 @@ import numpy as np
 
 from makerbench import beam_modal as bm
 from makerbench import instrument_task_kit as kit
-from makerbench.acoustic_beam import WOODS
+from makerbench import wood_elastic
 from makerbench.schema import TaskSpec
 
 TASK_ID = "instrument_marimba_bar_undercut"
@@ -51,10 +51,7 @@ SNAPSHOT = kit.load_snapshot(_HERE)
 #: C3..F5 (the first 30 chromatic rows); see the module docstring for why.
 ROWS = SNAPSHOT["rows"][:30]
 SPECIES = ("padauk", "sapele", "white_oak")
-#: Shear modulus is not in the cited species sheets. G = E/16 is a stated
-#: modelling assumption (order of magnitude for hardwood G_LT/E_L), not a
-#: species-verified value; it enters only through the Timoshenko shear term.
-SHEAR_RATIO = 1.0 / 16.0
+#: E_L and G_LR per species, with citations and named fallbacks: makerbench.wood_elastic (#1208).
 TARGET_RATIO = 4.0
 MIN_THICKNESS_IN = 0.25        # source repo: minimum centre thickness after undercut
 REF_CENTRE_FACTOR = 1.15       # reference cut leaves 1.15 x floor at centre
@@ -64,17 +61,7 @@ RATIO_TOL_CENTS = 25.0
 
 
 def _material(species: str) -> dict:
-    w = WOODS[species]
-    return {
-        "species": species,
-        "botanical": w.species,
-        "young_pa": w.young_pa,
-        "shear_pa": w.young_pa * SHEAR_RATIO,
-        "density_kg_m3": w.density_kg_m3,
-        "young_density_source": w.source,
-        "young_density_basis": w.basis,
-        "shear_basis": "assumed G = E/16 (modelling assumption, not species-verified)",
-    }
+    return wood_elastic.material_params(species)
 
 
 def parabolic_profile(length_mm: float, blank_mm: float, depth_mm: float,

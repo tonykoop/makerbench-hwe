@@ -1,36 +1,96 @@
 {
- "schema": "makerbench-pitch-modal-ge-sensitivity-v1",
- "method": "designs solved at the task's assumed G = E/16 (marimba gold and the same gold with two 2 mm recesses, one per wood; tongue golds, seeds 0-4) re-simulated with G = E/12 and E/7.7 (rosewood E_x/G_xz from Beaton & Scavone 2021 Table II); geometry unchanged; shifts are SIMULATED cents vs the E/16 result, production solver",
+ "schema": "makerbench-pitch-modal-ge-sensitivity-v2",
+ "method": "designs solved under the published per-species G_LR (makerbench.wood_elastic, #1208): marimba gold and the same gold with two 2 mm recesses, one seed per wood; tongue golds, seeds 0-4. Each is re-simulated with only G changed (geometry fixed): the pre-#1208 assumed G = E/16, and the published G_LR x0.75 and x1.25. Shifts are SIMULATED cents vs the published-G result, production solver. Regenerate: scripts/pitch_modal_wood_evidence.py sensitivity",
  "solver": "makerbench-beam-modal-v2, 480 elements, conformal",
+ "materials": {
+  "white_oak": {
+   "E_L_GPa": 13.53,
+   "G_LR_GPa": 1.1636,
+   "G_over_E_L": 0.086,
+   "tabulated_MOE_GPa": 12.3,
+   "MOE_adjustment": 1.1,
+   "density_kg_m3": 761.6
+  },
+  "sapele": {
+   "E_L_GPa": 13.75,
+   "G_LR_GPa": 1.21,
+   "G_over_E_L": 0.088,
+   "tabulated_MOE_GPa": 12.5,
+   "MOE_adjustment": 1.1,
+   "density_kg_m3": 690.0
+  },
+  "padauk": {
+   "E_L_GPa": 17.457,
+   "G_LR_GPa": 2.277,
+   "G_over_E_L": 0.1304,
+   "tabulated_MOE_GPa": 15.87,
+   "MOE_adjustment": 1.1,
+   "density_kg_m3": 790.0
+  }
+ },
  "summary": {
-  "marimba_E_over_12.0": {
-   "f1_shift_min": 0.8,
-   "f1_shift_max": 2.4,
-   "ratio_shift_min": 7.8,
-   "ratio_shift_max": 29.8,
+  "marimba_E_over_16": {
+   "g": "G = E/16 (the pre-#1208 assumption)",
+   "f1_shift_min": -2.9,
+   "f1_shift_max": -0.9,
+   "ratio_shift_min": -30.2,
+   "ratio_shift_max": -9.0,
    "designs": 6
   },
-  "marimba_E_over_7.7": {
-   "f1_shift_min": 1.6,
-   "f1_shift_max": 4.9,
-   "ratio_shift_min": 16.4,
-   "ratio_shift_max": 63.1,
+  "marimba_G_x0.75": {
+   "g": "0.75 x published G_LR",
+   "f1_shift_min": -2.2,
+   "f1_shift_max": -0.7,
+   "ratio_shift_min": -25.1,
+   "ratio_shift_max": -7.3,
    "designs": 6
   },
-  "tongue_E_over_12.0": {
-   "f1_shift_min": 4.0,
-   "f1_shift_max": 9.2,
-   "ratio_shift_min": 21.2,
-   "ratio_shift_max": 42.8,
+  "marimba_G_x1.25": {
+   "g": "1.25 x published G_LR",
+   "f1_shift_min": 0.4,
+   "f1_shift_max": 1.3,
+   "ratio_shift_min": 4.4,
+   "ratio_shift_max": 15.5,
+   "designs": 6
+  },
+  "tongue_E_over_16": {
+   "g": "G = E/16 (the pre-#1208 assumption)",
+   "f1_shift_min": -18.1,
+   "f1_shift_max": -4.7,
+   "ratio_shift_min": -88.5,
+   "ratio_shift_max": -25.1,
    "designs": 5
   },
-  "tongue_E_over_7.7": {
-   "f1_shift_min": 8.3,
-   "f1_shift_max": 19.1,
-   "ratio_shift_min": 44.9,
-   "ratio_shift_max": 92.3,
+  "tongue_G_x0.75": {
+   "g": "0.75 x published G_LR",
+   "f1_shift_min": -7.5,
+   "f1_shift_max": -2.3,
+   "ratio_shift_min": -36.4,
+   "ratio_shift_max": -12.8,
+   "designs": 5
+  },
+  "tongue_G_x1.25": {
+   "g": "1.25 x published G_LR",
+   "f1_shift_min": 1.4,
+   "f1_shift_max": 4.5,
+   "ratio_shift_min": 7.8,
+   "ratio_shift_max": 22.9,
    "designs": 5
   }
+ },
+ "eb_gap_on_golds_seeds_0_4": {
+  "marimba_f1_cents": [
+   9.6,
+   27.3
+  ],
+  "marimba_ratio_cents": [
+   24.5,
+   93.3
+  ],
+  "tongue_f1_cents": [
+   7.7,
+   24.5
+  ]
  },
  "rows": [
   {
@@ -39,219 +99,314 @@
    "seed": 0,
    "note": "C4",
    "design": "gold",
-   "g_ratio": 12.0,
+   "g": "E_over_16",
+   "f1_shift_cents": -2.9,
+   "ratio_shift_cents": -30.2
+  },
+  {
+   "task": "marimba",
+   "species": "padauk",
+   "seed": 0,
+   "note": "C4",
+   "design": "gold",
+   "g": "G_x0.75",
+   "f1_shift_cents": -0.9,
+   "ratio_shift_cents": -9.4
+  },
+  {
+   "task": "marimba",
+   "species": "padauk",
+   "seed": 0,
+   "note": "C4",
+   "design": "gold",
+   "g": "G_x1.25",
+   "f1_shift_cents": 0.5,
+   "ratio_shift_cents": 5.7
+  },
+  {
+   "task": "marimba",
+   "species": "padauk",
+   "seed": 0,
+   "note": "C4",
+   "design": "2 mm recesses",
+   "g": "E_over_16",
+   "f1_shift_cents": -2.9,
+   "ratio_shift_cents": -28.1
+  },
+  {
+   "task": "marimba",
+   "species": "padauk",
+   "seed": 0,
+   "note": "C4",
+   "design": "2 mm recesses",
+   "g": "G_x0.75",
+   "f1_shift_cents": -0.9,
+   "ratio_shift_cents": -8.7
+  },
+  {
+   "task": "marimba",
+   "species": "padauk",
+   "seed": 0,
+   "note": "C4",
+   "design": "2 mm recesses",
+   "g": "G_x1.25",
+   "f1_shift_cents": 0.5,
+   "ratio_shift_cents": 5.3
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "gold",
+   "g": "E_over_16",
+   "f1_shift_cents": -2.4,
+   "ratio_shift_cents": -28.2
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "gold",
+   "g": "G_x0.75",
+   "f1_shift_cents": -2.1,
+   "ratio_shift_cents": -25.1
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "gold",
+   "g": "G_x1.25",
+   "f1_shift_cents": 1.3,
+   "ratio_shift_cents": 15.5
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "2 mm recesses",
+   "g": "E_over_16",
+   "f1_shift_cents": -2.5,
+   "ratio_shift_cents": -25.5
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "2 mm recesses",
+   "g": "G_x0.75",
+   "f1_shift_cents": -2.2,
+   "ratio_shift_cents": -22.6
+  },
+  {
+   "task": "marimba",
+   "species": "white_oak",
+   "seed": 1,
+   "note": "G4",
+   "design": "2 mm recesses",
+   "g": "G_x1.25",
+   "f1_shift_cents": 1.3,
+   "ratio_shift_cents": 13.9
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "gold",
+   "g": "E_over_16",
+   "f1_shift_cents": -0.9,
+   "ratio_shift_cents": -9.4
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "gold",
+   "g": "G_x0.75",
+   "f1_shift_cents": -0.7,
+   "ratio_shift_cents": -7.7
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "gold",
+   "g": "G_x1.25",
+   "f1_shift_cents": 0.4,
+   "ratio_shift_cents": 4.7
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "2 mm recesses",
+   "g": "E_over_16",
+   "f1_shift_cents": -0.9,
+   "ratio_shift_cents": -9.0
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "2 mm recesses",
+   "g": "G_x0.75",
+   "f1_shift_cents": -0.8,
+   "ratio_shift_cents": -7.3
+  },
+  {
+   "task": "marimba",
+   "species": "sapele",
+   "seed": 15,
+   "note": "C#3",
+   "design": "2 mm recesses",
+   "g": "G_x1.25",
+   "f1_shift_cents": 0.5,
+   "ratio_shift_cents": 4.4
+  },
+  {
+   "task": "tongue",
+   "species": "sapele",
+   "seed": 0,
+   "design": "L=164.6 t=8.33",
+   "g": "E_over_16",
+   "f1_shift_cents": -4.7,
+   "ratio_shift_cents": -25.1
+  },
+  {
+   "task": "tongue",
+   "species": "sapele",
+   "seed": 0,
+   "design": "L=164.6 t=8.33",
+   "g": "G_x0.75",
+   "f1_shift_cents": -3.8,
+   "ratio_shift_cents": -20.6
+  },
+  {
+   "task": "tongue",
+   "species": "sapele",
+   "seed": 0,
+   "design": "L=164.6 t=8.33",
+   "g": "G_x1.25",
+   "f1_shift_cents": 2.3,
+   "ratio_shift_cents": 12.7
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 1,
+   "design": "L=127.5 t=9.53",
+   "g": "E_over_16",
+   "f1_shift_cents": -18.1,
+   "ratio_shift_cents": -88.5
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 1,
+   "design": "L=127.5 t=9.53",
+   "g": "G_x0.75",
+   "f1_shift_cents": -5.6,
+   "ratio_shift_cents": -28.5
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 1,
+   "design": "L=127.5 t=9.53",
+   "g": "G_x1.25",
+   "f1_shift_cents": 3.4,
+   "ratio_shift_cents": 17.7
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 2,
+   "design": "L=205.7 t=9.77",
+   "g": "E_over_16",
+   "f1_shift_cents": -7.5,
+   "ratio_shift_cents": -41.0
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 2,
+   "design": "L=205.7 t=9.77",
+   "g": "G_x0.75",
+   "f1_shift_cents": -2.3,
+   "ratio_shift_cents": -12.8
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 2,
+   "design": "L=205.7 t=9.77",
+   "g": "G_x1.25",
    "f1_shift_cents": 1.4,
-   "ratio_shift_cents": 16.4
-  },
-  {
-   "task": "marimba",
-   "species": "padauk",
-   "seed": 0,
-   "note": "C4",
-   "design": "gold",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 3.0,
-   "ratio_shift_cents": 34.4
-  },
-  {
-   "task": "marimba",
-   "species": "padauk",
-   "seed": 0,
-   "note": "C4",
-   "design": "2 mm recesses",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 1.5,
-   "ratio_shift_cents": 15.2
-  },
-  {
-   "task": "marimba",
-   "species": "padauk",
-   "seed": 0,
-   "note": "C4",
-   "design": "2 mm recesses",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 3.0,
-   "ratio_shift_cents": 31.8
-  },
-  {
-   "task": "marimba",
-   "species": "sapele",
-   "seed": 15,
-   "note": "C#3",
-   "design": "gold",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 0.8,
-   "ratio_shift_cents": 8.3
-  },
-  {
-   "task": "marimba",
-   "species": "sapele",
-   "seed": 15,
-   "note": "C#3",
-   "design": "gold",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 1.6,
-   "ratio_shift_cents": 17.3
-  },
-  {
-   "task": "marimba",
-   "species": "sapele",
-   "seed": 15,
-   "note": "C#3",
-   "design": "2 mm recesses",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 0.8,
    "ratio_shift_cents": 7.8
   },
   {
-   "task": "marimba",
-   "species": "sapele",
-   "seed": 15,
-   "note": "C#3",
-   "design": "2 mm recesses",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 1.6,
-   "ratio_shift_cents": 16.4
-  },
-  {
-   "task": "marimba",
+   "task": "tongue",
    "species": "white_oak",
-   "seed": 1,
-   "note": "G4",
-   "design": "gold",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 2.3,
-   "ratio_shift_cents": 29.8
-  },
-  {
-   "task": "marimba",
-   "species": "white_oak",
-   "seed": 1,
-   "note": "G4",
-   "design": "gold",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 4.8,
-   "ratio_shift_cents": 63.1
-  },
-  {
-   "task": "marimba",
-   "species": "white_oak",
-   "seed": 1,
-   "note": "G4",
-   "design": "2 mm recesses",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 2.4,
-   "ratio_shift_cents": 26.6
-  },
-  {
-   "task": "marimba",
-   "species": "white_oak",
-   "seed": 1,
-   "note": "G4",
-   "design": "2 mm recesses",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 4.9,
-   "ratio_shift_cents": 56.2
-  },
-  {
-   "task": "tongue",
-   "species": "sapele",
-   "seed": 0,
-   "note": "A3",
-   "design": "L=164.6 t=8.28",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 4.0,
-   "ratio_shift_cents": 21.4
-  },
-  {
-   "task": "tongue",
-   "species": "sapele",
-   "seed": 0,
-   "note": "A3",
-   "design": "L=164.6 t=8.28",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 8.3,
-   "ratio_shift_cents": 45.2
-  },
-  {
-   "task": "tongue",
-   "species": "padauk",
-   "seed": 1,
-   "note": "A4",
-   "design": "L=123.8 t=9.53",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 9.2,
-   "ratio_shift_cents": 42.8
-  },
-  {
-   "task": "tongue",
-   "species": "padauk",
-   "seed": 1,
-   "note": "A4",
-   "design": "L=123.8 t=9.53",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 19.1,
-   "ratio_shift_cents": 92.3
-  },
-  {
-   "task": "tongue",
-   "species": "padauk",
-   "seed": 2,
-   "note": "F3",
-   "design": "L=205.7 t=10.30",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 4.0,
-   "ratio_shift_cents": 21.2
-  },
-  {
-   "task": "tongue",
-   "species": "padauk",
-   "seed": 2,
-   "note": "F3",
-   "design": "L=205.7 t=10.30",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 8.3,
-   "ratio_shift_cents": 44.9
+   "seed": 3,
+   "design": "L=90.3 t=6.35",
+   "g": "E_over_16",
+   "f1_shift_cents": -8.4,
+   "ratio_shift_cents": -40.9
   },
   {
    "task": "tongue",
    "species": "white_oak",
    "seed": 3,
-   "note": "C5",
-   "design": "L=87.9 t=6.35",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 8.1,
-   "ratio_shift_cents": 38.9
+   "design": "L=90.3 t=6.35",
+   "g": "G_x0.75",
+   "f1_shift_cents": -7.5,
+   "ratio_shift_cents": -36.4
   },
   {
    "task": "tongue",
    "species": "white_oak",
    "seed": 3,
-   "note": "C5",
-   "design": "L=87.9 t=6.35",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 16.9,
-   "ratio_shift_cents": 83.6
+   "design": "L=90.3 t=6.35",
+   "g": "G_x1.25",
+   "f1_shift_cents": 4.5,
+   "ratio_shift_cents": 22.9
   },
   {
    "task": "tongue",
    "species": "padauk",
    "seed": 4,
-   "note": "G4",
-   "design": "L=107.6 t=6.35",
-   "g_ratio": 12.0,
-   "f1_shift_cents": 5.5,
-   "ratio_shift_cents": 28.1
+   "design": "L=110.6 t=6.35",
+   "g": "E_over_16",
+   "f1_shift_cents": -10.9,
+   "ratio_shift_cents": -57.3
   },
   {
    "task": "tongue",
    "species": "padauk",
    "seed": 4,
-   "note": "G4",
-   "design": "L=107.6 t=6.35",
-   "g_ratio": 7.7,
-   "f1_shift_cents": 11.4,
-   "ratio_shift_cents": 59.8
+   "design": "L=110.6 t=6.35",
+   "g": "G_x0.75",
+   "f1_shift_cents": -3.3,
+   "ratio_shift_cents": -18.1
+  },
+  {
+   "task": "tongue",
+   "species": "padauk",
+   "seed": 4,
+   "design": "L=110.6 t=6.35",
+   "g": "G_x1.25",
+   "f1_shift_cents": 2.0,
+   "ratio_shift_cents": 11.1
   }
  ]
 }

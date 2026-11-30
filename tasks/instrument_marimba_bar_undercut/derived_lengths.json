@@ -13,453 +13,454 @@
   {
    "member_id": "MAR-C3",
    "species": "padauk",
-   "length_mm": 494.0
+   "length_mm": 504.3
   },
   {
    "member_id": "MAR-C3",
    "species": "sapele",
-   "length_mm": 494.9
+   "length_mm": 492.2
   },
   {
    "member_id": "MAR-C3",
    "species": "white_oak",
-   "length_mm": 468.1
+   "length_mm": 478.4
   },
   {
    "member_id": "MAR-Csharp3",
    "species": "padauk",
-   "length_mm": 480.1
+   "length_mm": 490.0
   },
   {
    "member_id": "MAR-Csharp3",
    "species": "sapele",
-   "length_mm": 481.0
+   "length_mm": 478.2
   },
   {
    "member_id": "MAR-Csharp3",
    "species": "white_oak",
-   "length_mm": 455.0
+   "length_mm": 464.9
   },
   {
    "member_id": "MAR-D3",
    "species": "padauk",
-   "length_mm": 466.6
+   "length_mm": 476.1
   },
   {
    "member_id": "MAR-D3",
    "species": "sapele",
-   "length_mm": 467.5
+   "length_mm": 464.7
   },
   {
    "member_id": "MAR-D3",
    "species": "white_oak",
-   "length_mm": 442.2
+   "length_mm": 451.8
   },
   {
    "member_id": "MAR-Dsharp3",
    "species": "padauk",
-   "length_mm": 453.5
+   "length_mm": 462.6
   },
   {
    "member_id": "MAR-Dsharp3",
    "species": "sapele",
-   "length_mm": 454.3
+   "length_mm": 451.6
   },
   {
    "member_id": "MAR-Dsharp3",
    "species": "white_oak",
-   "length_mm": 429.8
+   "length_mm": 439.0
   },
   {
    "member_id": "MAR-E3",
    "species": "padauk",
-   "length_mm": 440.8
+   "length_mm": 449.5
   },
   {
    "member_id": "MAR-E3",
    "species": "sapele",
-   "length_mm": 441.6
+   "length_mm": 438.9
   },
   {
    "member_id": "MAR-E3",
    "species": "white_oak",
-   "length_mm": 417.7
+   "length_mm": 426.6
   },
   {
    "member_id": "MAR-F3",
    "species": "padauk",
-   "length_mm": 428.4
+   "length_mm": 436.8
   },
   {
    "member_id": "MAR-F3",
    "species": "sapele",
-   "length_mm": 429.2
+   "length_mm": 426.5
   },
   {
    "member_id": "MAR-F3",
    "species": "white_oak",
-   "length_mm": 406.0
+   "length_mm": 414.6
   },
   {
    "member_id": "MAR-Fsharp3",
    "species": "padauk",
-   "length_mm": 416.4
+   "length_mm": 424.4
   },
   {
    "member_id": "MAR-Fsharp3",
    "species": "sapele",
-   "length_mm": 417.1
+   "length_mm": 414.5
   },
   {
    "member_id": "MAR-Fsharp3",
    "species": "white_oak",
-   "length_mm": 394.7
+   "length_mm": 402.9
   },
   {
    "member_id": "MAR-G3",
    "species": "padauk",
-   "length_mm": 404.8
+   "length_mm": 412.4
   },
   {
    "member_id": "MAR-G3",
    "species": "sapele",
-   "length_mm": 405.5
+   "length_mm": 402.8
   },
   {
    "member_id": "MAR-G3",
    "species": "white_oak",
-   "length_mm": 383.7
+   "length_mm": 391.6
   },
   {
    "member_id": "MAR-Gsharp3",
    "species": "padauk",
-   "length_mm": 393.4
+   "length_mm": 400.7
   },
   {
    "member_id": "MAR-Gsharp3",
    "species": "sapele",
-   "length_mm": 394.1
+   "length_mm": 391.5
   },
   {
    "member_id": "MAR-Gsharp3",
    "species": "white_oak",
-   "length_mm": 373.0
+   "length_mm": 380.6
   },
   {
    "member_id": "MAR-A3",
    "species": "padauk",
-   "length_mm": 382.5
+   "length_mm": 389.4
   },
   {
    "member_id": "MAR-A3",
    "species": "sapele",
-   "length_mm": 383.1
+   "length_mm": 380.5
   },
   {
    "member_id": "MAR-A3",
    "species": "white_oak",
-   "length_mm": 362.6
+   "length_mm": 369.9
   },
   {
    "member_id": "MAR-Asharp3",
    "species": "padauk",
-   "length_mm": 371.8
+   "length_mm": 378.4
   },
   {
    "member_id": "MAR-Asharp3",
    "species": "sapele",
-   "length_mm": 372.5
+   "length_mm": 369.8
   },
   {
    "member_id": "MAR-Asharp3",
    "species": "white_oak",
-   "length_mm": 352.6
+   "length_mm": 359.5
   },
   {
    "member_id": "MAR-B3",
    "species": "padauk",
-   "length_mm": 361.5
+   "length_mm": 367.7
   },
   {
    "member_id": "MAR-B3",
    "species": "sapele",
-   "length_mm": 362.1
+   "length_mm": 359.4
   },
   {
    "member_id": "MAR-B3",
    "species": "white_oak",
-   "length_mm": 342.8
+   "length_mm": 349.4
   },
   {
    "member_id": "MAR-C4",
    "species": "padauk",
-   "length_mm": 351.5
+   "length_mm": 357.3
   },
   {
    "member_id": "MAR-C4",
    "species": "sapele",
-   "length_mm": 352.1
+   "length_mm": 349.3
   },
   {
    "member_id": "MAR-C4",
    "species": "white_oak",
-   "length_mm": 333.3
+   "length_mm": 339.6
   },
   {
    "member_id": "MAR-Csharp4",
    "species": "padauk",
-   "length_mm": 341.7
+   "length_mm": 347.2
   },
   {
    "member_id": "MAR-Csharp4",
    "species": "sapele",
-   "length_mm": 342.3
+   "length_mm": 339.5
   },
   {
    "member_id": "MAR-Csharp4",
    "species": "white_oak",
-   "length_mm": 324.1
+   "length_mm": 330.2
   },
   {
    "member_id": "MAR-D4",
    "species": "padauk",
-   "length_mm": 332.3
+   "length_mm": 337.4
   },
   {
    "member_id": "MAR-D4",
    "species": "sapele",
-   "length_mm": 332.9
+   "length_mm": 330.0
   },
   {
    "member_id": "MAR-D4",
    "species": "white_oak",
-   "length_mm": 315.2
+   "length_mm": 320.9
   },
   {
    "member_id": "MAR-Dsharp4",
    "species": "padauk",
-   "length_mm": 323.1
+   "length_mm": 327.9
   },
   {
    "member_id": "MAR-Dsharp4",
    "species": "sapele",
-   "length_mm": 323.7
+   "length_mm": 320.8
   },
   {
    "member_id": "MAR-Dsharp4",
    "species": "white_oak",
-   "length_mm": 306.6
+   "length_mm": 312.0
   },
   {
    "member_id": "MAR-E4",
    "species": "padauk",
-   "length_mm": 314.3
+   "length_mm": 318.7
   },
   {
    "member_id": "MAR-E4",
    "species": "sapele",
-   "length_mm": 314.8
+   "length_mm": 311.9
   },
   {
    "member_id": "MAR-E4",
    "species": "white_oak",
-   "length_mm": 298.2
+   "length_mm": 303.3
   },
   {
    "member_id": "MAR-F4",
    "species": "padauk",
-   "length_mm": 305.7
+   "length_mm": 309.7
   },
   {
    "member_id": "MAR-F4",
    "species": "sapele",
-   "length_mm": 306.2
+   "length_mm": 303.2
   },
   {
    "member_id": "MAR-F4",
    "species": "white_oak",
-   "length_mm": 290.1
+   "length_mm": 294.9
   },
   {
    "member_id": "MAR-Fsharp4",
    "species": "padauk",
-   "length_mm": 297.3
+   "length_mm": 301.0
   },
   {
    "member_id": "MAR-Fsharp4",
    "species": "sapele",
-   "length_mm": 297.8
+   "length_mm": 294.8
   },
   {
    "member_id": "MAR-Fsharp4",
    "species": "white_oak",
-   "length_mm": 282.3
+   "length_mm": 286.7
   },
   {
    "member_id": "MAR-G4",
    "species": "padauk",
-   "length_mm": 289.2
+   "length_mm": 292.5
   },
   {
    "member_id": "MAR-G4",
    "species": "sapele",
-   "length_mm": 289.7
+   "length_mm": 286.6
   },
   {
    "member_id": "MAR-G4",
    "species": "white_oak",
-   "length_mm": 274.7
+   "length_mm": 278.8
   },
   {
    "member_id": "MAR-Gsharp4",
    "species": "padauk",
-   "length_mm": 281.4
+   "length_mm": 284.3
   },
   {
    "member_id": "MAR-Gsharp4",
    "species": "sapele",
-   "length_mm": 281.9
+   "length_mm": 278.7
   },
   {
    "member_id": "MAR-Gsharp4",
    "species": "white_oak",
-   "length_mm": 267.3
+   "length_mm": 271.1
   },
   {
    "member_id": "MAR-A4",
    "species": "padauk",
-   "length_mm": 273.9
+   "length_mm": 276.3
   },
   {
    "member_id": "MAR-A4",
    "species": "sapele",
-   "length_mm": 274.3
+   "length_mm": 271.0
   },
   {
    "member_id": "MAR-A4",
    "species": "white_oak",
-   "length_mm": 260.2
+   "length_mm": 263.7
   },
   {
    "member_id": "MAR-Asharp4",
    "species": "padauk",
-   "length_mm": 266.5
+   "length_mm": 268.6
   },
   {
    "member_id": "MAR-Asharp4",
    "species": "sapele",
-   "length_mm": 267.0
+   "length_mm": 263.5
   },
   {
    "member_id": "MAR-Asharp4",
    "species": "white_oak",
-   "length_mm": 253.4
+   "length_mm": 256.5
   },
   {
    "member_id": "MAR-B4",
    "species": "padauk",
-   "length_mm": 259.5
+   "length_mm": 261.1
   },
   {
    "member_id": "MAR-B4",
    "species": "sapele",
-   "length_mm": 259.9
+   "length_mm": 256.3
   },
   {
    "member_id": "MAR-B4",
    "species": "white_oak",
-   "length_mm": 246.8
+   "length_mm": 249.5
   },
   {
    "member_id": "MAR-C5",
    "species": "padauk",
-   "length_mm": 252.6
+   "length_mm": 253.8
   },
   {
    "member_id": "MAR-C5",
    "species": "sapele",
-   "length_mm": 253.0
+   "length_mm": 249.3
   },
   {
    "member_id": "MAR-C5",
    "species": "white_oak",
-   "length_mm": 240.4
+   "length_mm": 242.7
   },
   {
    "member_id": "MAR-Csharp5",
    "species": "padauk",
-   "length_mm": 246.0
+   "length_mm": 246.7
   },
   {
    "member_id": "MAR-Csharp5",
    "species": "sapele",
-   "length_mm": 246.4
+   "length_mm": 242.5
   },
   {
    "member_id": "MAR-Csharp5",
    "species": "white_oak",
-   "length_mm": 234.3
+   "length_mm": 236.1
   },
   {
    "member_id": "MAR-D5",
    "species": "padauk",
-   "length_mm": 239.7
+   "length_mm": 239.8
   },
   {
    "member_id": "MAR-D5",
    "species": "sapele",
-   "length_mm": 240.1
+   "length_mm": 235.9
   },
   {
    "member_id": "MAR-D5",
    "species": "white_oak",
-   "length_mm": 228.4
+   "length_mm": 229.8
   },
   {
    "member_id": "MAR-Dsharp5",
    "species": "padauk",
-   "length_mm": 233.6
+   "length_mm": 233.1
   },
   {
    "member_id": "MAR-Dsharp5",
    "species": "sapele",
-   "length_mm": 234.0
+   "length_mm": 229.5
   },
   {
    "member_id": "MAR-Dsharp5",
    "species": "white_oak",
-   "length_mm": 222.9
+   "length_mm": 223.6
   },
   {
    "member_id": "MAR-E5",
    "species": "padauk",
-   "length_mm": 227.8
+   "length_mm": 226.7
   },
   {
    "member_id": "MAR-E5",
    "species": "sapele",
-   "length_mm": 228.2
+   "length_mm": 223.4
   },
   {
    "member_id": "MAR-E5",
    "species": "white_oak",
-   "length_mm": 217.6
+   "length_mm": 217.7
   },
   {
    "member_id": "MAR-F5",
    "species": "padauk",
-   "length_mm": 222.3
+   "length_mm": 220.4
   },
   {
    "member_id": "MAR-F5",
    "species": "sapele",
-   "length_mm": 222.6
+   "length_mm": 217.4
   },
   {
    "member_id": "MAR-F5",
    "species": "white_oak",
-   "length_mm": 212.7
+   "length_mm": 212.0
   }
  ],
- "lengths_sha256": "aed674ef1ce220aad4396b157557fd59e887cfd0cfae013a480b54ce3457d5a0"
+ "lengths_sha256": "79d884e0b6f98e0f1659d1b1f5ae787798288a59405413d72f07eeaecfd13c79",
+ "material_basis": "makerbench.wood_elastic: per-species E_L and G_LR, flat-sawn (#1208)"
 }
