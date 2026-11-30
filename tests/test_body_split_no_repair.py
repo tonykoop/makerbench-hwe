@@ -110,3 +110,22 @@ def test_an_open_part_is_not_closed_by_a_sheet_elsewhere() -> None:
     )
     bodies = geo.split_bodies(trimesh.util.concatenate([_open_box(0.0), stray]))
     assert len(bodies) == 2 and not any(b.is_watertight for b in bodies)
+
+
+def test_three_parts_stacked_face_to_face_stay_three_closed_bodies(tmp_path: Path) -> None:
+    """#1202 review: a middle part with two shared interfaces must close too."""
+    boxes = [trimesh.creation.box(bounds=[(0, 0, 10 * k), (50, 20, 10 * (k + 1))]) for k in range(3)]
+    path = tmp_path / "three.stl"
+    trimesh.util.concatenate(boxes).export(path)
+    bodies = geo.split_bodies(trimesh.load(str(path), force="mesh"))
+    assert len(bodies) == 3 and all(b.is_watertight and b.is_winding_consistent for b in bodies)
+    assert [round(float(b.volume), 6) for b in bodies] == [10000.0] * 3
+
+
+def test_touching_parts_are_never_fused_into_one_body(tmp_path: Path) -> None:
+    """The two halves' open shells must not close each other: only twin sheets re-attach."""
+    path = tmp_path / "stacked.stl"
+    trimesh.util.concatenate(_stacked_boxes()).export(path)
+    bodies = geo.split_bodies(trimesh.load(str(path), force="mesh"))
+    assert sorted(round(float(b.volume), 6) for b in bodies) == [2000.0, 10000.0]
+
