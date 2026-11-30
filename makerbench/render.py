@@ -557,7 +557,7 @@ def perceive(source: str, work_dir: str) -> dict:
         m = trimesh.load(cr.mesh_path, force="mesh")
         bbox_mm = [round(x, 3) for x in m.bounding_box.extents.tolist()]
         out["bbox_mm"] = bbox_mm
-        bodies = m.split(only_watertight=False)
+        bodies = m.split(only_watertight=False, repair=False)
         out["metrics"] = {
             "mesh_extents_mm": bbox_mm,
             "body_count": len(bodies),

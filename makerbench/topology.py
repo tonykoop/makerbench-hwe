@@ -69,7 +69,7 @@ def betti_numbers(mesh: trimesh.Trimesh) -> dict[str, Any]:
     mesh.merge_vertices()
     if not mesh.is_watertight or not mesh.is_winding_consistent:
         return {"ok": False, "error": "mesh is not closed and manifold; topology undefined"}
-    shells = mesh.split(only_watertight=False)
+    shells = mesh.split(only_watertight=False, repair=False)
     depths = []
     for i, shell in enumerate(shells):
         probe = shell.vertices[:1]

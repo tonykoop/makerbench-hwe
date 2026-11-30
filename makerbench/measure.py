@@ -161,7 +161,7 @@ def split_bodies(mesh: trimesh.Trimesh) -> dict[str, trimesh.Trimesh]:
     The ordering is geometric, not file-order, so names are stable across
     exporters that emit the same bodies in a different order.
     """
-    parts = mesh.split(only_watertight=False)
+    parts = mesh.split(only_watertight=False, repair=False)
     parts = sorted(parts, key=lambda part: tuple(np.round(part.bounds[0], 6)))
     return {f"body_{i}": part for i, part in enumerate(parts)}
 
