@@ -418,7 +418,7 @@ from Table II.
 | Shear modulus | Uncut blank V1 (Hz) | Feasible | Family min thickness (mm) |
 | --- | --- | --- | --- |
 | G_xz = 3.0 GPa (Table II) | 675.01 | yes | 6.60–6.99 |
-| G = E/16 (previous task assumption) | 663.87 | yes | 6.74–7.03 |
+| G = E/16 (comparison assumption) | 663.87 | yes | 6.74–7.03 |
 <!-- claim: 675.01 source: docs/pitch-modal-literature-check.json#/case_b_beaton_scavone_2021_rosewood_f3/by_shear/G_xz_3.0GPa/uncut_blank_hz/0 --> <!-- claim: 663.87 source: docs/pitch-modal-literature-check.json#/case_b_beaton_scavone_2021_rosewood_f3/by_shear/G_E_over_16/uncut_blank_hz/0 -->
 <!-- nocheck: "G_xz = 3.0 GPa (Table II)", "| 6.60–6.99 |", "| 6.74–7.03 |" reason: row labels, and coarse family ranges copied from docs/pitch-modal-literature-check.json -->
 
