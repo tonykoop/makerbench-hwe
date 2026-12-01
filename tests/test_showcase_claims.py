@@ -497,6 +497,13 @@ def test_claim_ci_accepts_qualified_wording_and_rejects_mismatch(tmp_path, capsy
                     {
                         "entrant": "m1",
                         "objective_pass_rate": 0.611111,
+                        "seed_policy": {
+                            "n_seeds": 3,
+                            "min_seeds_non_exploratory": 5,
+                            "tier": "exploratory",
+                            "exploratory": True,
+                            "comparison_claim": "exploratory_only",
+                        },
                         "objective_pass_rate_ci": {
                             "method": "bootstrap_percentile",
                             "confidence": 0.95,
@@ -556,3 +563,21 @@ def test_claim_ci_accepts_qualified_wording_and_rejects_mismatch(tmp_path, capsy
     code, out = run(tmp_path, bad_conf, "--strict", capsys=capsys)
     assert code == 1
     assert "MISMATCH claim_ci confidence" in out
+
+    # Spelled-out confidence ("99 percent CI") must also be checked and rejected against 0.95
+    bad_percent_word = quoted(
+        "Model m1 scored 0.611 (99 percent CI [0.000, 1.000]).",
+        '<!-- claim_ci: 0.611 [0.000, 1.000] at: "0.611 (99 percent CI [0.000, 1.000])" source: results/scoreline.json#/rows/0/objective_pass_rate_ci -->',
+    )
+    code, out = run(tmp_path, bad_percent_word, "--strict", capsys=capsys)
+    assert code == 1
+    assert "MISMATCH claim_ci confidence" in out
+
+    # Claiming "confirmatory" on an exploratory row must fail against sibling seed_policy
+    bad_policy = quoted(
+        "Model m1 scored 0.611 (95% CI [0.000, 1.000], confirmatory).",
+        '<!-- claim_ci: 0.611 [0.000, 1.000] at: "0.611 (95% CI [0.000, 1.000], confirmatory)" source: results/scoreline.json#/rows/0/objective_pass_rate_ci -->',
+    )
+    code, out = run(tmp_path, bad_policy, "--strict", capsys=capsys)
+    assert code == 1
+    assert "MISMATCH claim_ci seed_policy" in out

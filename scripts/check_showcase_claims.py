@@ -441,6 +441,16 @@ def _bind(tokens: list[Token], visible: str, value: str, at: str | None) -> tupl
     return hits[0], ""
 
 
+def _is_confidence_token(tok: Token, visible: str, next_start: int) -> bool:
+    """True when ``tok`` states a CI confidence level such as ``95%`` or ``95 percent``."""
+    between = visible[tok.end : next_start].lower()
+    if "ci" not in between and "confidence" not in between:
+        return False
+    if tok.text.endswith("%"):
+        return True
+    return bool(re.match(r"^\s*(?:percent|pct)\b", between))
+
+
 def _bind_ci(
     tokens: list[Token],
     visible: str,
@@ -449,7 +459,8 @@ def _bind_ci(
     hi_str: str,
     at: str | None,
 ) -> tuple[list[Token] | None, Token | None, str]:
-    """Bind a CI-qualified phrase ``POINT (95% CI [LO, HI])`` or ``POINT [LO, HI]``.
+    """Bind a CI-qualified phrase ``POINT (95% CI [LO, HI])``, ``POINT (95 percent CI [LO, HI])``,
+    or ``POINT [LO, HI]``.
 
     Returns ``(bound_triple, optional_confidence_token, error_reason)``.
     """
@@ -474,7 +485,7 @@ def _bind_ci(
             return None, None, f"STALE: CI upper bound {hi_str} not found after {lo_str} inside context {at!r}"
         conf_tok = None
         for t in sub[idx_pt + 1 : idx_lo]:
-            if t.text.endswith("%") and "ci" in visible[t.end : sub[idx_lo].start].lower():
+            if _is_confidence_token(t, visible, sub[idx_lo].start):
                 conf_tok = t
                 break
         return [sub[idx_pt], sub[idx_lo], sub[idx_hi]], conf_tok, ""
@@ -484,7 +495,7 @@ def _bind_ci(
     for i, t_pt in enumerate(tokens):
         if canonical(t_pt.text) != want_pt:
             continue
-        # Look ahead at most 2 tokens (allowing an optional `95%` confidence level token).
+        # Look ahead at most 2 tokens (allowing an optional `95%` / `95 percent` confidence token).
         for j in range(i + 1, min(i + 3, len(tokens) - 1)):
             t_lo, t_hi = tokens[j], tokens[j + 1]
             if canonical(t_lo.text) != want_lo or canonical(t_hi.text) != want_hi:
@@ -494,7 +505,7 @@ def _bind_ci(
             after_hi = visible[t_hi.end : t_hi.end + 4]
             if "[" in between_pt_lo and "," in between_lo_hi and "]" in after_hi:
                 conf_tok = None
-                if j == i + 2 and tokens[i + 1].text.endswith("%"):
+                if j == i + 2 and _is_confidence_token(tokens[i + 1], visible, t_lo.start):
                     conf_tok = tokens[i + 1]
                 matches.append(([t_pt, t_lo, t_hi], conf_tok))
                 break
@@ -647,8 +658,31 @@ def check_document(path: Path, root: Path, report: Report) -> None:
                 ]
                 if conf_tok is not None and ci_obj.get("confidence") is not None:
                     conf_tok.bound = True
-                    checks.append(("confidence", conf_tok.text, to_number(ci_obj["confidence"])))
+                    conf_text = conf_tok.text if conf_tok.text.endswith("%") else f"{conf_tok.text}%"
+                    checks.append(("confidence", conf_text, to_number(ci_obj["confidence"])))
+                # Check sibling seed_policy when the claimed context uses non-exploratory wording.
+                path_part, _, ptr_part = source.partition("#")
+                parent_ptr = ptr_part.rsplit("/", 1)[0] if "/" in ptr_part else ""
+                sibling_policy: dict[str, object] | None = None
+                if parent_ptr:
+                    try:
+                        parent_obj = resolve_source_object(f"{path_part}#{parent_ptr}", root)
+                        if isinstance(parent_obj.get("seed_policy"), dict):
+                            sibling_policy = parent_obj["seed_policy"]  # type: ignore[assignment]
+                    except SourceError:
+                        sibling_policy = None
                 all_ok = True
+                if sibling_policy and sibling_policy.get("exploratory") is True:
+                    ctx_text = (m.group("at") or visible[triple[0].start : triple[2].end + 40]).lower()
+                    if re.search(r"\b(?:confirmatory|non-exploratory|statistically\s+significant)\b", ctx_text):
+                        all_ok = False
+                        report.add(
+                            "error",
+                            rel,
+                            line,
+                            f"MISMATCH claim_ci seed_policy: text claims non-exploratory status while "
+                            f"source seed_policy is exploratory (n_seeds={sibling_policy.get('n_seeds')}) ({source})",
+                        )
                 for field_name, claimed_str, actual_val in checks:
                     ok, claimed_val, tolerance = compare(claimed_str, actual_val, tol)
                     if not ok:

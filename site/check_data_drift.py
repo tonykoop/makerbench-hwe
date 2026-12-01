@@ -31,6 +31,7 @@ GENERATED_TOP_LEVEL = frozenset(
         "leaderboard.json",
         "matchups.json",
         "run-library.json",
+        "stats_taxonomy.json",
     }
 )
 GENERATED_DIRS = ("archive", "badges", "models", "tasks")

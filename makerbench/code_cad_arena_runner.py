@@ -953,7 +953,7 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
     totals: dict[tuple[str, str], list[float]] = {}
     confinements: dict[tuple[str, str], set[str]] = {}
     failed_checks: dict[tuple[str, str], list[dict]] = {}
-    failure_categories: dict[tuple[str, str], list[str]] = {}
+    trial_failure_categories: dict[tuple[str, str], list[list[str]]] = {}
     seen_seeds: dict[tuple[str, str], set[object]] = {}
     run_backend = str(((run_log.get("config") or {}).get("backend")) or "openscad")
     for entry in trial_rows(run_log):
@@ -977,15 +977,16 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
         totals.setdefault(row_key, []).append(float(rate))
         trial_failed = _trial_failed_checks(entry, result, objective)
         failed_checks.setdefault(row_key, []).extend(trial_failed)
-        cats = failure_categories.setdefault(row_key, [])
+        trial_cats: list[str] = []
         if trial_failed:
-            cats.extend(str(f.get("category") or classify_failed_check(f)) for f in trial_failed)
+            trial_cats = sorted({str(f.get("category") or classify_failed_check(f)) for f in trial_failed})
         else:
             err_cat = _trial_error_category(entry, result, status, trial_failed)
             if err_cat is not None:
-                cats.append(err_cat)
+                trial_cats = [err_cat]
             elif rate == 0.0:
-                cats.append("non_compiling")
+                trial_cats = ["non_compiling"]
+        trial_failure_categories.setdefault(row_key, []).append(trial_cats)
         seed = entry.get("seed")
         if seed is not None:
             seen_seeds.setdefault(row_key, set()).add(seed)
@@ -1008,7 +1009,7 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
             "objective_pass_rate_ci": bootstrap_mean_ci(rates, bounds=(0.0, 1.0)),
             "seed_policy": seed_count_policy_metadata(n_seeds),
             "failure_profile": build_failure_profile(
-                failure_categories.get(row_key, ()),
+                trial_failure_categories.get(row_key, ()),
                 n_trials=len(rates),
             ),
         }

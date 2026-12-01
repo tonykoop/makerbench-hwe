@@ -18,12 +18,13 @@ from makerbench.stats_taxonomy import (
     classify_runner_error,
     seed_count_policy_metadata,
     seed_count_tier,
+    track_seed_count_policy_metadata,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_seed_count_policy_thresholds():
+def test_seed_count_policy_thresholds_and_track_per_family_min():
     assert MIN_SEEDS_NON_EXPLORATORY == 5
     assert MIN_SEEDS_CONFIRMATORY == 10
     for n in (0, 1, 3, 4):
@@ -40,17 +41,41 @@ def test_seed_count_policy_thresholds():
     assert meta10["tier"] == "confirmatory"
     assert meta10["exploratory"] is False
 
+    # 10 total seeds spread across 6 families (max 2 per family) MUST stay exploratory!
+    spread_track = track_seed_count_policy_metadata([2, 2, 2, 2, 1, 1])
+    assert spread_track["scope"] == "per_family_min"
+    assert spread_track["n_seeds"] == 1
+    assert spread_track["n_seeds_total"] == 10
+    assert spread_track["n_families_scored"] == 6
+    assert spread_track["tier"] == "exploratory"
+    assert spread_track["exploratory"] is True
+    assert spread_track["comparison_claim"] == "exploratory_only"
 
-def test_bootstrap_mean_ci_edge_cases_and_determinism():
-    assert bootstrap_mean_ci([]) is None
+    # Only when EVERY scored family meets >= 5 seeds does a track cross into comparable.
+    solid_track = track_seed_count_policy_metadata([5, 6, 5])
+    assert solid_track["n_seeds"] == 5
+    assert solid_track["tier"] == "provisional"
+    assert solid_track["exploratory"] is False
 
-    single = bootstrap_mean_ci([0.8])
+
+def test_bootstrap_mean_ci_requires_bounds_and_handles_scales():
+    assert bootstrap_mean_ci([], bounds=(0.0, 1.0)) is None
+
+    # Bounds is required so 0-4 scores cannot silently clamp to [0, 1].
+    with pytest.raises(TypeError):
+        bootstrap_mean_ci([3.0, 4.0])  # type: ignore[call-arg]
+
+    ci_score = bootstrap_mean_ci([3.0, 4.0, 3.5], bounds=(0.0, 4.0))
+    assert ci_score is not None
+    assert 3.0 <= ci_score["low"] <= ci_score["mean"] <= ci_score["high"] <= 4.0
+
+    single = bootstrap_mean_ci([0.8], bounds=(0.0, 1.0))
     assert single is not None
     assert single["status"] == "insufficient_samples"
     assert single["low"] is None and single["high"] is None
     assert single["mean"] == pytest.approx(0.8)
 
-    constant = bootstrap_mean_ci([1.0, 1.0, 1.0])
+    constant = bootstrap_mean_ci([1.0, 1.0, 1.0], bounds=(0.0, 1.0))
     assert constant is not None
     assert constant["status"] == "estimated"
     assert constant["low"] == 1.0 and constant["high"] == 1.0
@@ -63,9 +88,9 @@ def test_bootstrap_mean_ci_edge_cases_and_determinism():
     assert 0.0 <= ci_a["low"] <= ci_a["mean"] <= ci_a["high"] <= 1.0
 
     with pytest.raises(ValueError):
-        bootstrap_mean_ci([0.5, 0.6], confidence=1.0)
+        bootstrap_mean_ci([0.5, 0.6], bounds=(0.0, 1.0), confidence=1.0)
     with pytest.raises(ValueError):
-        bootstrap_mean_ci([0.5, 0.6], n_resamples=0)
+        bootstrap_mean_ci([0.5, 0.6], bounds=(0.0, 1.0), n_resamples=0)
 
 
 @pytest.mark.parametrize(
@@ -81,7 +106,7 @@ def test_bootstrap_mean_ci_edge_cases_and_determinism():
         ({"check": "fits_envelope", "measured": 125.0, "threshold": 100.0}, "spatial_reasoning"),
         ({"check": "fits_envelope", "measured": 1200.0, "threshold": 100.0}, "unit_or_scale"),
         ({"check": "interfaces", "detail": "clearance collision"}, "spatial_reasoning"),
-        ({"check": "wall_thickness", "measured": 0.4, "threshold": 1.0}, "manufacturability"),
+        ({"check": "wall_thickness", "measured": 0.4291, "threshold": 1.0}, "manufacturability"),
         ({"check": "pitch_cents", "measured": 62.0, "threshold": 35.0}, "tolerance_miss"),
     ],
 )
@@ -92,7 +117,20 @@ def test_classify_failed_check(record, expected):
 @pytest.mark.parametrize(
     ("error", "stage", "expected"),
     [
+        # Real infrastructure errors (HTTP codes, provider timeouts, OOM/Killed, quota)
         ("Codex app-server client init failed", "gen", "infra_error"),
+        ("HTTP 401 Unauthorized", "gen", "infra_error"),
+        ("HTTP 429 Too Many Requests", "gen", "infra_error"),
+        ("502 Bad Gateway from upstream", "gen", "infra_error"),
+        ("503 Service Unavailable: overloaded_error", "gen", "infra_error"),
+        ("quota exceeded for organization", "gen", "infra_error"),
+        ("Process Killed (exit code 137, OOM)", "openscad_render", "infra_error"),
+        ("provider request timed out after 120s", None, "infra_error"),
+        ("timed out waiting for model", "gen", "infra_error"),
+        # False-positive guards: bare "429" in line numbers or dimensions must NOT become infra_error
+        ("Traceback (most recent call last): File 'x.py', line 429\nRuntimeError: bad", "openscad_render", "tool_or_api_misuse"),
+        ("wall thickness 0.4291 mm below 1.0 mm floor", "grade", "manufacturability"),
+        # Compiler / CAD errors
         ("entrant offset operation raised RuntimeError", "openscad_render", "tool_or_api_misuse"),
         ("compile/render timeout", "openscad_render", "non_compiling"),
         ("OpenSCAD exited nonzero", "openscad_render", "non_compiling"),
@@ -105,35 +143,81 @@ def test_classify_runner_error(error, stage, expected):
     assert classify_runner_error(error, stage=stage) == expected
 
 
-def test_classify_grade_levels_and_build_failure_profile():
-    infra_grade = {"score": 0, "notes": "agent_error", "levels": []}
-    assert classify_grade_levels(infra_grade) == ["infra_error"]
-
-    dfm_grade = {
-        "score": 2,
+def test_per_trial_deduplication_prevents_rates_above_one():
+    """One trial failing 4 manufacturability checks + 2 topology checks must yield rates <= 1.0."""
+    heavy_dfm_grade = {
+        "score": 1,
         "levels": [
             {"level": 1, "passed": True},
-            {"level": 2, "passed": True},
-            {"level": 3, "passed": False, "detail": "bbox tolerance exceeded", "checks": {"bbox_ok": False}},
-            {"level": 4, "passed": False, "detail": "overhang angle exceeded", "checks": {"overhang_ok": False}},
+            {
+                "level": 2,
+                "passed": False,
+                "checks": {"watertight": False, "manifold": False},
+            },
+            {
+                "level": 4,
+                "passed": False,
+                "checks": {
+                    "wall_thickness_ok": False,
+                    "overhang_ok": False,
+                    "draft_ok": False,
+                    "printable_ok": False,
+                },
+            },
         ],
     }
-    cats = classify_grade_levels(dfm_grade)
-    assert "spatial_reasoning" in cats or "tolerance_miss" in cats
-    assert "manufacturability" in cats
+    trial_cats = classify_grade_levels(heavy_dfm_grade)
+    assert trial_cats == ["manufacturability", "topology"]
 
-    profile = build_failure_profile(["topology", "topology", "non_compiling"], n_trials=4)
-    assert profile["n_trials"] == 4
-    assert profile["n_failures"] == 3
-    assert profile["counts"] == {"non_compiling": 1, "topology": 2}
-    assert profile["rates"] == {"non_compiling": 0.25, "topology": 0.5}
-    assert profile["dominant_category"] == "topology"
-    assert set(profile["counts"]).issubset(set(FAILURE_TAXONOMY_CATEGORIES))
+    profile = build_failure_profile([trial_cats], n_trials=1)
+    assert profile["n_trials"] == 1
+    assert profile["n_failed_trials"] == 1
+    assert profile["counts"] == {"manufacturability": 1, "topology": 1}
+    assert profile["rates"] == {"manufacturability": 1.0, "topology": 1.0}
+    assert all(0.0 <= r <= 1.0 for r in profile["rates"].values())
+
+    # Multi-trial deduplication across 4 trials
+    multi = build_failure_profile(
+        [["topology", "topology"], ["topology", "non_compiling"], [], []],
+        n_trials=4,
+    )
+    assert multi["n_trials"] == 4
+    assert multi["n_failed_trials"] == 2
+    assert multi["counts"] == {"non_compiling": 1, "topology": 2}
+    assert multi["rates"] == {"non_compiling": 0.25, "topology": 0.5}
+    assert multi["dominant_category"] == "topology"
+    assert set(multi["counts"]).issubset(set(FAILURE_TAXONOMY_CATEGORIES))
 
     clean = build_failure_profile([], n_trials=5)
+    assert clean["n_failed_trials"] == 0
     assert clean["n_failures"] == 0
     assert clean["counts"] == {}
     assert clean["dominant_category"] is None
+
+
+def test_site_stats_taxonomy_sidecar_has_bounded_rates_and_per_family_min_policy():
+    sidecar_path = REPO_ROOT / "site" / "data" / "stats_taxonomy.json"
+    assert sidecar_path.is_file()
+    data = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    assert data["schema"] == "makerbench-site-stats-taxonomy-v1"
+    assert data["seed_count_policy"]["track_scope"] == "per_family_min"
+
+    checked_profiles = 0
+    for model_entry in data["models"].values():
+        for track_entry in model_entry["tracks"].values():
+            sp = track_entry["seed_policy"]
+            assert sp["scope"] == "per_family_min"
+            if sp["n_seeds"] < MIN_SEEDS_NON_EXPLORATORY:
+                assert sp["exploratory"] is True
+                assert sp["tier"] == "exploratory"
+            fp = track_entry["failure_profile"]
+            checked_profiles += 1
+            assert all(0.0 <= r <= 1.0 for r in fp["rates"].values()), fp
+            for fam_entry in track_entry["families"].values():
+                ffp = fam_entry["failure_profile"]
+                checked_profiles += 1
+                assert all(0.0 <= r <= 1.0 for r in ffp["rates"].values()), ffp
+    assert checked_profiles > 100
 
 
 def test_regenerated_freecad_showcase_has_ci_seed_policy_and_failure_profiles():
@@ -146,5 +230,4 @@ def test_regenerated_freecad_showcase_has_ci_seed_policy_and_failure_profiles():
         assert agg["objective_pass_rate_ci"]["status"] == "estimated"
         assert agg["seed_policy"]["tier"] == "exploratory"
         assert agg["seed_policy"]["min_seeds_non_exploratory"] == 5
-        assert "counts" in agg["failure_profile"]
-        assert "rates" in agg["failure_profile"]
+        assert all(0.0 <= r <= 1.0 for r in agg["failure_profile"]["rates"].values())
