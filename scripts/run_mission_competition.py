@@ -94,7 +94,30 @@ def _make_stub_invoker(challenge_json: Path):
     return _invoke
 
 
-def main() -> int:
+def publish_competition_rankings(
+    challenge_json: Path,
+    summary: dict[str, object],
+    *,
+    site_dir: Path | None = None,
+) -> list[str]:
+    """Publish each entrant's best Referee report along with its turn-1 prompt SHA-256."""
+    published: list[str] = []
+    rankings = summary.get("rankings") or []
+    default_prompt_sha = summary.get("prompt_sha256")
+    for row in rankings:  # type: ignore[union-attr]
+        rep_path = row.get("best_report_path")
+        if rep_path and Path(rep_path).is_file():
+            kwargs: dict[str, object] = {
+                "prompt_sha256": row.get("prompt_sha256") or default_prompt_sha,
+            }
+            if site_dir is not None:
+                kwargs["site_dir"] = site_dir
+            publish_report(challenge_json, Path(rep_path), **kwargs)  # type: ignore[arg-type]
+            published.append(str(row["entrant_id"]))
+    return published
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="MakerBench Multi-Turn Frontier AI Competition Runner")
     parser.add_argument("--challenge", required=True, help="Challenge ID (wrf_freeway_aero_pod | kora_gourd_harp) or path")
     parser.add_argument("--out", default="/tmp/makerbench_competition", help="Output directory for run transcripts & reports")
@@ -108,7 +131,7 @@ def main() -> int:
     parser.add_argument("--skip-cfd", action="store_true", help="Skip OpenFOAM CFD (marks verdict INCOMPLETE)")
     parser.add_argument("--skip-fea", action="store_true", help="Skip CalculiX FEA (marks verdict INCOMPLETE)")
     parser.add_argument("--publish-site", action="store_true", help="Publish each entrant's best report + PNGs to site/data/challenges.json")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     challenge_json = _resolve_challenge_json(args.challenge)
     roster = _parse_roster(args.entrant, stub=args.stub)
@@ -134,11 +157,8 @@ def main() -> int:
     print(json.dumps(summary, indent=2))
 
     if args.publish_site:
-        for row in summary["rankings"]:
-            rep_path = row.get("best_report_path")
-            if rep_path and Path(rep_path).is_file():
-                publish_report(challenge_json, Path(rep_path))
-                print(f"Published {row['entrant_id']} -> site/data/challenges.json")
+        for entrant_id in publish_competition_rankings(challenge_json, summary):
+            print(f"Published {entrant_id} -> site/data/challenges.json")
     return 0
 
 
