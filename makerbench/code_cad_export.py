@@ -12,6 +12,8 @@ Two concerns live here because they share the STL -> GLB conversion:
 
 from __future__ import annotations
 
+from .geometry import split_bodies as _split_bodies
+
 import json
 import shutil
 from datetime import datetime, timezone
@@ -96,7 +98,7 @@ def stl_to_glb_bytes(
     # would cost hundreds of MiB just to be drawn as one mesh (#998 review).
     if max_bodies is None or _component_count(mesh) <= max_bodies:
         try:
-            bodies = list(mesh.split(only_watertight=False))
+            bodies = _split_bodies(mesh)
         except Exception:  # noqa: BLE001 - degenerate meshes still get a viewer.
             bodies = []
     if not bodies:

@@ -42,6 +42,7 @@ def test_unregraded_failure_keeps_its_row_and_the_source_is_untouched(tmp_path):
     regraded = json.loads((tmp_path / "out/run_log.json").read_text())
     assert not regraded["trials"][0].get("meta")  # nothing is stamped on a trial that has no mesh
     assert regraded["regrade"]["trials_regraded"] == 0
+    assert regraded["regrade"]["body_split"] == "no-repair-v1"  # #1197
     rows = json.loads(scoreline.read_text())["rows"]
     assert len(rows) == 1 and "min_wall_method" not in rows[0]
     assert rows[0]["objective_pass_rate"] == 0.0 and rows[0]["n_objective_trials"] == 1
