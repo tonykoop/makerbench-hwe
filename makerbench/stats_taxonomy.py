@@ -73,7 +73,9 @@ _INFRA_PHRASE_RE = re.compile(
     r"(?:"
     r"\bagent_error\b|\binfra(?:_error|\s+error|\s+fail(?:ure)?)\b"
     r"|\brate[\s_-]*limit(?:ed|ing)?\b|\btoo\s+many\s+requests\b"
-    r"|\bunauthorized\b|\bauthentication\b|\bapi\s+key\b"
+    r"|\bunauthorized\b|\bauthentication\b"
+    r"|\b(?:invalid|missing|expired|rejected|required)\s+api\s+key\b"
+    r"|\bapi\s+key\s+(?:invalid|missing|expired|rejected|required|not\s+set)\b"
     r"|\boverloaded(?:_error)?\b|\binsufficient_quota\b|\bquota\s+exceeded\b|\bbilling\b"
     r"|\bsession\s+limit\b|\bapp-server\b"
     r"|\bnetwork\s+unreachable\b|\bconnection\s+(?:refused|reset|error|aborted)\b"
@@ -82,6 +84,42 @@ _INFRA_PHRASE_RE = re.compile(
     r"|\bbad\s+gateway\b|\bservice\s+unavailable\b|\bgateway\s+timeout\b"
     r"|\b(?:claude\s+-p|codex\s+exec|agy)\s+failed\b"
     r")"
+)
+_HARD_INFRA_RE = re.compile(
+    r"(?:"
+    r"\bagent_error\b|\binfra(?:_error|\s+error|\s+fail(?:ure)?)\b"
+    r"|\bapp-server\b|\b(?:claude\s+-p|codex\s+exec|agy)\s+failed\b"
+    r"|\bdocker\s+daemon\b|\bsandbox\s+setup\b|\bnetwork\s+unreachable\b"
+    r"|\bcould\s+not\s+resolve\s+host\b"
+    r")"
+)
+_LANGUAGE_EXCEPTION_TOKENS: tuple[str, ...] = (
+    "recursionerror",
+    "maximum recursion depth",
+    "recursion detected",
+    "recursion error",
+    "stack overflow",
+    "keyerror",
+    "attributeerror",
+    "typeerror",
+    "nameerror",
+    "importerror",
+    "modulenotfounderror",
+    "valueerror",
+    "indexerror",
+    "syntaxerror",
+    "indentationerror",
+    "zerodivisionerror",
+    "runtimeerror",
+    "traceback",
+    "offset operation raised",
+    "unknown module",
+    "no ```python",
+    "no ```json",
+    "invalid json",
+    "jsondecodeerror",
+    "parse_error",
+    "api misuse",
 )
 _COMPILER_TIMEOUT_RE = re.compile(
     r"(?:compile|render|openscad|cadquery|build123d|freecad|blender|mesh|stl|step|export)"
@@ -267,42 +305,25 @@ def classify_runner_error(error_text: str | None, *, stage: str | None = None) -
     if not combined:
         return "other"
 
-    # 1. Infrastructure failures (token-bounded, distinct from model capability).
-    if _HTTP_INFRA_RE.search(combined) or _INFRA_PHRASE_RE.search(combined):
+    # 1. Explicit HTTP status / provider CLI / host-infra failures.
+    if _HTTP_INFRA_RE.search(combined) or _HARD_INFRA_RE.search(combined):
         return "infra_error"
     if _PROVIDER_TIMEOUT_RE.search(combined) and not _COMPILER_TIMEOUT_RE.search(combined):
         return "infra_error"
     if stage_norm in _GEN_STAGES and ("timeout" in text_norm or "timed out" in text_norm):
         return "infra_error"
 
-    # 2. Tool / language / CAD-kernel API misuse.
-    for token in (
-        "runtimeerror",
-        "attributeerror",
-        "typeerror",
-        "nameerror",
-        "importerror",
-        "modulenotfounderror",
-        "valueerror",
-        "keyerror",
-        "indexerror",
-        "syntaxerror",
-        "indentationerror",
-        "traceback",
-        "recursion detected",
-        "offset operation raised",
-        "unknown module",
-        "no ```python",
-        "no ```json",
-        "invalid json",
-        "jsondecodeerror",
-        "parse_error",
-        "api misuse",
-    ):
+    # 2. Tool / language / CAD-kernel API misuse (checked before softer infra phrases so
+    #    e.g. `KeyError: 'api key'` or `RecursionError` in generated code is blamed on the model).
+    for token in _LANGUAGE_EXCEPTION_TOKENS:
         if token in combined:
             return "tool_or_api_misuse"
 
-    # 3. Non-compiling / compiler timeout / render failure.
+    # 3. Remaining infrastructure failures (quota, overloaded, OOM/Killed, auth).
+    if _INFRA_PHRASE_RE.search(combined):
+        return "infra_error"
+
+    # 4. Non-compiling / compiler timeout / bare timeout / render failure.
     if _COMPILER_TIMEOUT_RE.search(combined) or (
         stage_norm in _COMPILE_STAGES and ("timeout" in text_norm or "timed out" in text_norm)
     ):
@@ -326,8 +347,8 @@ def classify_runner_error(error_text: str | None, *, stage: str | None = None) -
         if token in combined:
             return "non_compiling"
     if "timeout" in text_norm or "timed out" in text_norm:
-        # Unqualified timeout without compiler context defaults to infra_error rather than blaming the model.
-        return "infra_error"
+        # Bare/unqualified timeout without provider/API context reflects a hung compile/render.
+        return "non_compiling"
 
     # 4. Geometric / physical categories from error text.
     if any(tok in combined for tok in ("unit", "scale mismatch", "meters", "inches")):
@@ -364,7 +385,7 @@ def classify_failed_check(check_record: Mapping[str, Any]) -> str:
     threshold = check_record.get("threshold")
 
     if check in ("renders", "render", "compiles", "compile", "mesh_exists"):
-        err_cat = classify_runner_error(detail)
+        err_cat = classify_runner_error(detail, stage="render")
         if err_cat in ("tool_or_api_misuse", "infra_error"):
             return err_cat
         return "non_compiling"
