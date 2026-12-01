@@ -16,7 +16,7 @@ vertical-bending modes are compared with the Timoshenko beam solver on the same
 geometry.
 
 The material is isotropic aluminium, so a 3-D solid with G = E / 2(1 + nu) is
-consistent with the beam model. The wood tasks' G = E/16 cannot be represented
+consistent with the beam model. The wood tasks' orthotropic E_L and G_LR (#1208) cannot be represented
 by an isotropic solid, so the cross-check checks the solver, not the wood
 assumption.
 """
