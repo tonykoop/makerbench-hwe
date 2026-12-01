@@ -34,6 +34,7 @@
     "og_image": "assets/og/models/grok-4-5-default-community-openrouter-api.svg",
     "reasoning_level": null,
     "recipe_tag": "[Autonomous Core] (HITL-0)",
+    "reporting_tier": "self_reported",
     "result_provenance": "community",
     "row_id": "[\"grok-4.5\",null,\"community\",\"openrouter_api\"]",
     "runner_environment": {
