@@ -33,7 +33,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build and verify offline Referee image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/referee/Dockerfile
@@ -47,7 +47,7 @@ jobs:
           docker run --rm --network=none --entrypoint sh ghcr.io/${{ github.repository_owner }}/makerbench-referee:ci-test -c 'test -z "$(find /opt/makerbench/challenges -name "reference_*" -o -name "default_strings.json")"'
 
       - name: Push versioned image to GHCR
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/referee/Dockerfile
