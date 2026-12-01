@@ -483,3 +483,76 @@ def test_mutating_a_cited_result_fails_strict(tmp_path, capsys, doc, before, aft
     out = capsys.readouterr().out
     assert code == 1, out
     assert "STALE" in out or "MISMATCH" in out
+
+
+# ------------------------------- CI-qualified claims (#1186)
+
+
+def test_claim_ci_accepts_qualified_wording_and_rejects_mismatch(tmp_path, capsys):
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "scoreline.json").write_text(
+        json.dumps(
+            {
+                "rows": [
+                    {
+                        "entrant": "m1",
+                        "objective_pass_rate": 0.611111,
+                        "objective_pass_rate_ci": {
+                            "method": "bootstrap_percentile",
+                            "confidence": 0.95,
+                            "n_samples": 3,
+                            "n_resamples": 2000,
+                            "rng_seed": 1186,
+                            "mean": 0.611111,
+                            "low": 0.0,
+                            "high": 1.0,
+                            "status": "estimated",
+                        },
+                    },
+                    {
+                        "entrant": "m2",
+                        "objective_pass_rate": 0.888889,
+                        "objective_pass_rate_ci": {
+                            "method": "bootstrap_percentile",
+                            "confidence": 0.95,
+                            "n_samples": 3,
+                            "n_resamples": 2000,
+                            "rng_seed": 1186,
+                            "mean": 0.888889,
+                            "low": 0.666667,
+                            "high": 1.0,
+                            "status": "estimated",
+                        },
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    body = quoted(
+        "Model m1 scored 0.611 (95% CI [0.000, 1.000]); model m2 scored 0.889 [0.667, 1.000].",
+        '<!-- claim_ci: 0.611 [0.000, 1.000] at: "0.611 (95% CI [0.000, 1.000])" source: results/scoreline.json#/rows/0/objective_pass_rate_ci -->',
+        "<!-- claim_ci: 0.889 [0.667, 1.000] source: results/scoreline.json#/rows/1/objective_pass_rate_ci -->",
+    )
+    code, out = run(tmp_path, body, "--strict", capsys=capsys)
+    assert code == 0, out
+    assert "2 matched, 0 errors, 0 uncited" in out
+
+    # Mismatched upper bound must fail
+    bad_bound = quoted(
+        "Model m2 scored 0.889 (95% CI [0.667, 0.950]).",
+        '<!-- claim_ci: 0.889 [0.667, 0.950] at: "0.889 (95% CI [0.667, 0.950])" source: results/scoreline.json#/rows/1/objective_pass_rate_ci -->',
+    )
+    code, out = run(tmp_path, bad_bound, "--strict", capsys=capsys)
+    assert code == 1
+    assert "MISMATCH claim_ci high" in out
+
+    # Wrong confidence level (90% vs 0.95) must also fail
+    bad_conf = quoted(
+        "Model m1 scored 0.611 (90% CI [0.000, 1.000]).",
+        '<!-- claim_ci: 0.611 [0.000, 1.000] at: "0.611 (90% CI [0.000, 1.000])" source: results/scoreline.json#/rows/0/objective_pass_rate_ci -->',
+    )
+    code, out = run(tmp_path, bad_conf, "--strict", capsys=capsys)
+    assert code == 1
+    assert "MISMATCH claim_ci confidence" in out

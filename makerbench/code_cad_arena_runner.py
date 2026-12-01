@@ -64,6 +64,13 @@ from .code_cad_objective import (
 from .code_cad_orchestrator import ArenaTrial, TrialExecutor
 from .run_log_io import atomic_write_json, file_lock, has_trial, is_external_step, trial_rows  # noqa: F401 (is_external_step re-exported)
 from .code_cad_vote_surface import VoteCandidate, build_blind_pair
+from .stats_taxonomy import (
+    bootstrap_mean_ci,
+    build_failure_profile,
+    classify_failed_check,
+    classify_runner_error,
+    seed_count_policy_metadata,
+)
 
 
 SCHEMA = "makerbench-code-cad-arena-run-v1"
@@ -889,17 +896,50 @@ def _trial_failed_checks(entry: Mapping[str, object], result: Mapping[str, objec
     recorded = objective.get("failures")
     out: list[dict] = []
     if isinstance(recorded, list):
-        out.extend({**where, **failure} for failure in recorded
-                   if isinstance(failure, Mapping) and failure.get("check") not in RETIRED_CHECKS)
+        for failure in recorded:
+            if isinstance(failure, Mapping) and failure.get("check") not in RETIRED_CHECKS:
+                item = {**where, **failure}
+                item.setdefault("category", classify_failed_check(item))
+                out.append(item)
     explained = {str(f.get("check")) for f in out}
     for name, score in (objective.get("sub_scores") or {}).items():
         if name in RETIRED_CHECKS:
             continue  # a retired check recorded by an older run no longer counts
         if score == 0.0 and name not in explained:
-            out.append({**where, "check": name, "measured": None, "threshold": None, "unit": None,
-                        "requires": None, "body_id": None,
-                        "detail": "not recorded (this result predates failure explanations)"})
+            item = {**where, "check": name, "measured": None, "threshold": None, "unit": None,
+                    "requires": None, "body_id": None,
+                    "detail": "not recorded (this result predates failure explanations)"}
+            item["category"] = classify_failed_check(item)
+            out.append(item)
     return out
+
+
+def _trial_error_category(entry: Mapping[str, object], result: Mapping[str, object],
+                          status: str, failed: list[dict]) -> str | None:
+    """Classify non-scored/errored trials that produced no per-check failure records."""
+    if failed:
+        return None
+    if status == "scored":
+        return None
+    meta = entry.get("meta") if isinstance(entry.get("meta"), Mapping) else {}
+    stage = str(
+        entry.get("failure_stage")
+        or result.get("failure_stage")
+        or meta.get("failure_stage")
+        or status
+        or ""
+    )
+    err_text = str(
+        entry.get("error")
+        or entry.get("failure_summary")
+        or result.get("error")
+        or result.get("failure_summary")
+        or meta.get("error")
+        or ""
+    )
+    if not err_text and status in ("auto_fail", "error", "timeout", "failed"):
+        err_text = status
+    return classify_runner_error(err_text, stage=stage)
 
 
 def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
@@ -913,6 +953,8 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
     totals: dict[tuple[str, str], list[float]] = {}
     confinements: dict[tuple[str, str], set[str]] = {}
     failed_checks: dict[tuple[str, str], list[dict]] = {}
+    failure_categories: dict[tuple[str, str], list[str]] = {}
+    seen_seeds: dict[tuple[str, str], set[object]] = {}
     run_backend = str(((run_log.get("config") or {}).get("backend")) or "openscad")
     for entry in trial_rows(run_log):
         if is_consensus_row(entry):
@@ -933,7 +975,20 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
         backend = str(result.get("backend") or (entry.get("meta") or {}).get("backend") or run_backend)
         row_key = (model_id, backend)
         totals.setdefault(row_key, []).append(float(rate))
-        failed_checks.setdefault(row_key, []).extend(_trial_failed_checks(entry, result, objective))
+        trial_failed = _trial_failed_checks(entry, result, objective)
+        failed_checks.setdefault(row_key, []).extend(trial_failed)
+        cats = failure_categories.setdefault(row_key, [])
+        if trial_failed:
+            cats.extend(str(f.get("category") or classify_failed_check(f)) for f in trial_failed)
+        else:
+            err_cat = _trial_error_category(entry, result, status, trial_failed)
+            if err_cat is not None:
+                cats.append(err_cat)
+            elif rate == 0.0:
+                cats.append("non_compiling")
+        seed = entry.get("seed")
+        if seed is not None:
+            seen_seeds.setdefault(row_key, set()).add(seed)
         # Failed trials carry their classification in the orchestrator's
         # per-entry `meta` (result is None), so it survives into the row.
         confinement = result.get("confinement") or (entry.get("meta") or {}).get("confinement")
@@ -944,11 +999,18 @@ def collect_objective_scoreline(run_log: Mapping[str, object]) -> list[dict]:
     for row_key in sorted(totals):
         entrant, backend = row_key
         rates = totals[row_key]
+        n_seeds = len(seen_seeds.get(row_key, set())) or len(rates)
         row = {
             "entrant": entrant,
             "backend": backend,
             "objective_pass_rate": round(sum(rates) / len(rates), 6),
             "n_objective_trials": len(rates),
+            "objective_pass_rate_ci": bootstrap_mean_ci(rates, bounds=(0.0, 1.0)),
+            "seed_policy": seed_count_policy_metadata(n_seeds),
+            "failure_profile": build_failure_profile(
+                failure_categories.get(row_key, ()),
+                n_trials=len(rates),
+            ),
         }
         if failed_checks.get(row_key):
             # #903: additive key; rows with no failed check keep their exact bytes.
