@@ -6,9 +6,13 @@ import importlib.util
 import json
 import re
 import sys
-import tomllib
 import types
 from pathlib import Path
+
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+    tomllib = None  # type: ignore[assignment]
 
 import pytest
 
@@ -48,12 +52,19 @@ def _load_site_build_data():
 
 
 def test_pyproject_exposes_cli_and_inspect_ai_entrypoint():
-    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    scripts = pyproject["project"]["scripts"]
-    assert scripts["makerbench-eval"] == "makerbench.eval_suite:main"
-    assert "inspect" in pyproject["project"]["optional-dependencies"]
-    ep = pyproject["project"]["entry-points"]["inspect_ai"]
-    assert ep["makerbench"] == "makerbench.adapters.inspect_ai"
+    raw = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    if tomllib is not None:
+        pyproject = tomllib.loads(raw)
+        scripts = pyproject["project"]["scripts"]
+        assert scripts["makerbench-eval"] == "makerbench.eval_suite:main"
+        assert "inspect" in pyproject["project"]["optional-dependencies"]
+        ep = pyproject["project"]["entry-points"]["inspect_ai"]
+        assert ep["makerbench"] == "makerbench.adapters.inspect_ai"
+    else:  # Python 3.10 without tomllib/tomli
+        assert 'makerbench-eval = "makerbench.eval_suite:main"' in raw
+        assert '[project.entry-points."inspect_ai"]' in raw
+        assert 'makerbench = "makerbench.adapters.inspect_ai"' in raw
+        assert "inspect = [" in raw
 
 
 def test_one_command_public_split_eval_end_to_end(tmp_path):
