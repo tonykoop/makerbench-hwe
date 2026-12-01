@@ -99,3 +99,6 @@ cache/
 .playwright-mcp/
 .server-*.out.log
 .server-*.err.log
+
+# Partial (no CalculiX) pitch-modal literature check output (#1188)
+docs/pitch-modal-literature-check.partial.json

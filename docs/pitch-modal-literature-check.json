@@ -1,0 +1,593 @@
+{
+ "schema": "makerbench-pitch-modal-literature-check-v1",
+ "gate": false,
+ "note": "partial literature consistency check; reports numbers, not a grading gate. Published undercut shapes are 3-D figures and are not reproduced: this checks envelope/material/pitch consistency, not shape.",
+ "solver": "makerbench-beam-modal-v2, timoshenko, free-free, 480 elements, conformal",
+ "parametrisation": {
+  "unknowns": 4,
+  "cut_extent_bounds_u": [
+   0.4,
+   0.99
+  ],
+  "starts": 5,
+  "description": "symmetric, width-uniform; free thickness a, b, c at u = 0, u_c/3, 2u_c/3 (u = |x-L/2|/(L/2)); full blank for u >= u_c (u_c free); linear between; representative = feasible solution with the largest minimum thickness"
+ },
+ "feasible_if_all_residuals_within_cents": 0.05,
+ "case_a_beaton_scavone_2022_prototype2": {
+  "envelope": {
+   "length_mm": 365.0,
+   "width_mm": 63.5,
+   "end_thickness_mm": 18.0,
+   "measured_hz": [
+    261.1,
+    1047.2,
+    2632.5
+   ],
+   "modelled_hz": [
+    261.7,
+    1046.8,
+    2616.3
+   ]
+  },
+  "material": {
+   "name": "6061 aluminium (Beaton & Scavone 2022, E fitted from tapped stock)",
+   "young_pa": 69390000000.0,
+   "poisson": 0.33,
+   "shear_pa": 26090000000.0,
+   "density_kg_m3": 2693.0
+  },
+  "measured_ratios": [
+   4.0107,
+   10.0823
+  ],
+  "uncut_blank_hz": [
+   698.75,
+   1895.21,
+   3632.18
+  ],
+  "designs": {
+   "t_min_4mm": {
+    "t_min_mm": 4.0,
+    "to_measured_modes": {
+     "targets": {
+      "f1_hz": 261.1,
+      "f2_over_f1": 4.010723860589812,
+      "f3_over_f1": 10.082343929528916
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.92,
+      7.101
+     ],
+     "coarse_family_cut_extent_u": [
+      0.567,
+      0.723
+     ],
+     "residual_cents": [
+      0.0,
+      -0.001,
+      0.001
+     ],
+     "abc_mm_cut_extent_u": [
+      7.2507,
+      7.1034,
+      13.9191,
+      0.6651
+     ],
+     "min_thickness_mm": 7.103,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      61.1153,
+      101.5768,
+      142.0384,
+      182.5,
+      222.9616,
+      263.4232,
+      303.8847,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      13.9191,
+      7.1034,
+      7.2507,
+      7.1034,
+      13.9191,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.1,
+      1047.2,
+      2632.502
+     ]
+    },
+    "to_nominal_c4_1_4_10": {
+     "targets": {
+      "f1_hz": 261.6256,
+      "f2_over_f1": 4.0,
+      "f3_over_f1": 10.0
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.988,
+      7.168
+     ],
+     "coarse_family_cut_extent_u": [
+      0.573,
+      0.73
+     ],
+     "residual_cents": [
+      0.0,
+      -0.0,
+      0.0
+     ],
+     "abc_mm_cut_extent_u": [
+      7.2295,
+      7.1703,
+      13.8949,
+      0.6716
+     ],
+     "min_thickness_mm": 7.17,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      59.9419,
+      100.7946,
+      141.6473,
+      182.5,
+      223.3527,
+      264.2054,
+      305.0581,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      13.8949,
+      7.1703,
+      7.2295,
+      7.1703,
+      13.8949,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.626,
+      1046.502,
+      2616.256
+     ],
+     "measured_minus_design_cents": [
+      -3.48,
+      1.15,
+      10.72
+     ]
+    }
+   },
+   "t_min_5mm": {
+    "t_min_mm": 5.0,
+    "to_measured_modes": {
+     "targets": {
+      "f1_hz": 261.1,
+      "f2_over_f1": 4.010723860589812,
+      "f3_over_f1": 10.082343929528916
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.907,
+      7.189
+     ],
+     "coarse_family_cut_extent_u": [
+      0.587,
+      0.731
+     ],
+     "residual_cents": [
+      -0.0,
+      0.0,
+      0.0
+     ],
+     "abc_mm_cut_extent_u": [
+      7.1889,
+      7.1973,
+      14.4884,
+      0.687
+     ],
+     "min_thickness_mm": 7.189,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      57.117,
+      98.9113,
+      140.7057,
+      182.5,
+      224.2943,
+      266.0887,
+      307.883,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      14.4884,
+      7.1973,
+      7.1889,
+      7.1973,
+      14.4884,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.1,
+      1047.2,
+      2632.5
+     ]
+    },
+    "to_nominal_c4_1_4_10": {
+     "targets": {
+      "f1_hz": 261.6256,
+      "f2_over_f1": 4.0,
+      "f3_over_f1": 10.0
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.975,
+      7.192
+     ],
+     "coarse_family_cut_extent_u": [
+      0.593,
+      0.738
+     ],
+     "residual_cents": [
+      0.0,
+      -0.0,
+      0.0
+     ],
+     "abc_mm_cut_extent_u": [
+      7.2142,
+      7.1943,
+      14.0472,
+      0.6775
+     ],
+     "min_thickness_mm": 7.194,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      58.8607,
+      100.0738,
+      141.2869,
+      182.5,
+      223.7131,
+      264.9262,
+      306.1393,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      14.0472,
+      7.1943,
+      7.2142,
+      7.1943,
+      14.0472,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.626,
+      1046.502,
+      2616.257
+     ],
+     "measured_minus_design_cents": [
+      -3.48,
+      1.15,
+      10.72
+     ]
+    }
+   },
+   "t_min_6mm": {
+    "t_min_mm": 6.0,
+    "to_measured_modes": {
+     "targets": {
+      "f1_hz": 261.1,
+      "f2_over_f1": 4.010723860589812,
+      "f3_over_f1": 10.082343929528916
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.935,
+      7.128
+     ],
+     "coarse_family_cut_extent_u": [
+      0.515,
+      0.729
+     ],
+     "residual_cents": [
+      0.004,
+      -0.01,
+      0.007
+     ],
+     "abc_mm_cut_extent_u": [
+      7.1293,
+      7.2928,
+      15.0103,
+      0.7075
+     ],
+     "min_thickness_mm": 7.129,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      53.3772,
+      96.4181,
+      139.4591,
+      182.5,
+      225.5409,
+      268.5819,
+      311.6228,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      15.0103,
+      7.2928,
+      7.1293,
+      7.2928,
+      15.0103,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.101,
+      1047.197,
+      2632.517
+     ]
+    },
+    "to_nominal_c4_1_4_10": {
+     "targets": {
+      "f1_hz": 261.6256,
+      "f2_over_f1": 4.0,
+      "f3_over_f1": 10.0
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      7.002,
+      7.124
+     ],
+     "coarse_family_cut_extent_u": [
+      0.522,
+      0.748
+     ],
+     "residual_cents": [
+      0.003,
+      -0.007,
+      0.006
+     ],
+     "abc_mm_cut_extent_u": [
+      7.2579,
+      7.1263,
+      13.5961,
+      0.66
+     ],
+     "min_thickness_mm": 7.126,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      62.0424,
+      102.1949,
+      142.3475,
+      182.5,
+      222.6525,
+      262.8051,
+      302.9576,
+      365.0
+     ],
+     "thickness_mm": [
+      18.0,
+      18.0,
+      13.5961,
+      7.1263,
+      7.2579,
+      7.1263,
+      13.5961,
+      18.0,
+      18.0
+     ],
+     "simulated_hz": [
+      261.626,
+      1046.5,
+      2616.27
+     ],
+     "measured_minus_design_cents": [
+      -3.48,
+      1.16,
+      10.71
+     ]
+    }
+   }
+  },
+  "paper_measured_minus_modelled_cents": [
+   -3.97,
+   0.66,
+   10.69
+  ]
+ },
+ "case_b_beaton_scavone_2021_rosewood_f3": {
+  "envelope": {
+   "length_mm": 406.0,
+   "width_mm": 58.0,
+   "max_thickness_mm": 24.0,
+   "min_thickness_mm": 6.0
+  },
+  "target_hz": 174.6141,
+  "ratios": [
+   4.0,
+   10.0
+  ],
+  "by_shear": {
+   "G_xz_3.0GPa": {
+    "shear_pa": 3000000000.0,
+    "uncut_blank_hz": [
+     675.009,
+     1773.271,
+     3259.819
+    ],
+    "design": {
+     "targets": {
+      "f1_hz": 174.6141,
+      "f2_over_f1": 4.0,
+      "f3_over_f1": 10.0
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.601,
+      6.993
+     ],
+     "coarse_family_cut_extent_u": [
+      0.721,
+      0.99
+     ],
+     "residual_cents": [
+      0.0,
+      -0.001,
+      0.0
+     ],
+     "abc_mm_cut_extent_u": [
+      6.9949,
+      7.273,
+      12.7614,
+      0.7212
+     ],
+     "min_thickness_mm": 6.995,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      56.5954,
+      105.3969,
+      154.1985,
+      203.0,
+      251.8015,
+      300.6031,
+      349.4046,
+      406.0
+     ],
+     "thickness_mm": [
+      24.0,
+      24.0,
+      12.7614,
+      7.273,
+      6.9949,
+      7.273,
+      12.7614,
+      24.0,
+      24.0
+     ],
+     "simulated_hz": [
+      174.614,
+      698.456,
+      1746.142
+     ]
+    }
+   },
+   "G_E_over_16": {
+    "shear_pa": 1437500000.0,
+    "uncut_blank_hz": [
+     663.866,
+     1679.327,
+     2956.945
+    ],
+    "design": {
+     "targets": {
+      "f1_hz": 174.6141,
+      "f2_over_f1": 4.0,
+      "f3_over_f1": 10.0
+     },
+     "feasible": true,
+     "starts": 5,
+     "coarse_family_members": 5,
+     "coarse_family_min_thickness_mm": [
+      6.744,
+      7.029
+     ],
+     "coarse_family_cut_extent_u": [
+      0.74,
+      0.88
+     ],
+     "residual_cents": [
+      0.0,
+      0.001,
+      -0.0
+     ],
+     "abc_mm_cut_extent_u": [
+      7.031,
+      7.2098,
+      14.2632,
+      0.7404
+     ],
+     "min_thickness_mm": 7.031,
+     "at_floor": false,
+     "x_mm": [
+      0.0,
+      52.6945,
+      102.7963,
+      152.8982,
+      203.0,
+      253.1018,
+      303.2037,
+      353.3055,
+      406.0
+     ],
+     "thickness_mm": [
+      24.0,
+      24.0,
+      14.2632,
+      7.2098,
+      7.031,
+      7.2098,
+      14.2632,
+      24.0,
+      24.0
+     ],
+     "simulated_hz": [
+      174.614,
+      698.457,
+      1746.141
+     ]
+    }
+   }
+  }
+ },
+ "case_a_ccx_extrusion": {
+  "design": "case A, t_min 5 mm, nominal C4 1:4:10",
+  "ccx_hz": [
+   263.106,
+   1060.386,
+   2636.552
+  ],
+  "solid_minus_beam_cents": [
+   9.76,
+   22.82,
+   13.38
+  ],
+  "measured_minus_solid_cents": [
+   -13.25,
+   -21.66,
+   -2.66
+  ]
+ }
+}
