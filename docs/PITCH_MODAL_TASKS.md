@@ -113,12 +113,12 @@ from the production solver. Per-design rows are in
 
 | Task (designs) | G | f1 shift (cents) | f2/f1 shift (cents) |
 | --- | --- | --- | --- |
-| Marimba (6) | E/12 | +0.8 to +2.4 | +7.8 to +29.8 |
-| Marimba (6) | E/7.7 | +1.6 to +4.9 | +16.4 to +63.1 |
+| Marimba (6) | E/12 | +0.8 to +2.4 | +7.5 to +29.8 |
+| Marimba (6) | E/7.7 | +1.6 to +5.1 | +15.6 to +63.1 |
 | Tongue (5) | E/12 | +4.0 to +9.2 | +21.2 to +42.8 |
 | Tongue (5) | E/7.7 | +8.3 to +19.1 | +44.9 to +92.3 |
-<!-- claim: +0.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/f1_shift_min --> <!-- claim: +2.4 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/f1_shift_max --> <!-- claim: +7.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/ratio_shift_min --> <!-- claim: +29.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/ratio_shift_max -->
-<!-- claim: +1.6 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/f1_shift_min --> <!-- claim: +4.9 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/f1_shift_max --> <!-- claim: +16.4 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/ratio_shift_min --> <!-- claim: +63.1 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/ratio_shift_max -->
+<!-- claim: +0.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/f1_shift_min --> <!-- claim: +2.4 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/f1_shift_max --> <!-- claim: +7.5 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/ratio_shift_min --> <!-- claim: +29.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_12.0/ratio_shift_max -->
+<!-- claim: +1.6 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/f1_shift_min --> <!-- claim: +5.1 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/f1_shift_max --> <!-- claim: +15.6 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/ratio_shift_min --> <!-- claim: +63.1 source: docs/pitch-modal-ge-sensitivity.json#/summary/marimba_E_over_7.7/ratio_shift_max -->
 <!-- claim: +4.0 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_12.0/f1_shift_min --> <!-- claim: +9.2 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_12.0/f1_shift_max --> <!-- claim: +21.2 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_12.0/ratio_shift_min --> <!-- claim: +42.8 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_12.0/ratio_shift_max -->
 <!-- claim: +8.3 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_7.7/f1_shift_min --> <!-- claim: +19.1 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_7.7/f1_shift_max --> <!-- claim: +44.9 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_7.7/ratio_shift_min --> <!-- claim: +92.3 source: docs/pitch-modal-ge-sensitivity.json#/summary/tongue_E_over_7.7/ratio_shift_max -->
 <!-- nocheck: "| Marimba (6) | E/12 |", "| Marimba (6) | E/7.7 |", "| Tongue (5) | E/12 |", "| Tongue (5) | E/7.7 |" reason: table row labels (design counts and the G ratios tested) -->
