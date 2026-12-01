@@ -73,14 +73,14 @@ _INFRA_PHRASE_RE = re.compile(
     r"(?:"
     r"\bagent_error\b|\binfra(?:_error|\s+error|\s+fail(?:ure)?)\b"
     r"|\brate[\s_-]*limit(?:ed|ing)?\b|\btoo\s+many\s+requests\b"
-    r"|\bunauthorized\b|\bauthentication\b"
+    r"|\bunauthorized\s+(?:request|access|token|api|client|credentials)\b|\bauthentication\b"
     r"|\b(?:invalid|missing|expired|rejected|required)\s+api\s+key\b"
     r"|\bapi\s+key\s+(?:invalid|missing|expired|rejected|required|not\s+set)\b"
     r"|\boverloaded(?:_error)?\b|\binsufficient_quota\b|\bquota\s+exceeded\b|\bbilling\b"
     r"|\bsession\s+limit\b|\bapp-server\b"
     r"|\bnetwork\s+unreachable\b|\bconnection\s+(?:refused|reset|error|aborted)\b"
     r"|\bcould\s+not\s+resolve\s+host\b|\bdocker\s+daemon\b|\bsandbox\s+setup\b"
-    r"|\bout\s+of\s+memory\b|\boom\b|\bsigkill\b|\bexit\s+code\s+137\b|\bkilled\b"
+    r"|\bout\s+of\s+memory\b|\boom\b|\bsigkill\b|\bexit\s+code\s+137\b"
     r"|\bbad\s+gateway\b|\bservice\s+unavailable\b|\bgateway\s+timeout\b"
     r"|\b(?:claude\s+-p|codex\s+exec|agy)\s+failed\b"
     r")"
@@ -128,10 +128,10 @@ _COMPILER_TIMEOUT_RE = re.compile(
     r"(?:compile|render|openscad|cadquery|build123d|freecad|blender|mesh|stl|step|export)"
 )
 _PROVIDER_TIMEOUT_RE = re.compile(
-    r"(?:provider|api|http|request|read|connect|client|model|claude|codex|openai|anthropic|gemini|openrouter|agy)"
+    r"(?:provider|api|http|request|read|connect|client|claude|codex|openai|anthropic|gemini|openrouter|agy)"
     r"[^\n]{0,32}(?:timeout|timed\s*out)"
     r"|(?:timeout|timed\s*out)[^\n]{0,32}"
-    r"(?:provider|api|http|request|read|connect|client|model|claude|codex|openai|anthropic|gemini|openrouter|agy)"
+    r"(?:provider|api|http|request|read|connect|client|claude|codex|openai|anthropic|gemini|openrouter|agy)"
 )
 _GEN_STAGES = frozenset({"gen", "generate", "generation", "provider", "api", "llm", "agent"})
 _COMPILE_STAGES = frozenset({"openscad_render", "compile", "render", "cad_compile", "export"})
@@ -343,6 +343,7 @@ def classify_runner_error(error_text: str | None, *, stage: str | None = None) -
         "failed to export",
         "build_error",
         "non_compiling",
+        "watchdog",
     ):
         if token in combined:
             return "non_compiling"
@@ -365,7 +366,7 @@ def classify_runner_error(error_text: str | None, *, stage: str | None = None) -
         return "spatial_reasoning"
     if any(
         tok in combined
-        for tok in ("wall", "overhang", "undercut", "draft", "drc", "silkscreen", "banned material", "budget", "printable", "dfm")
+        for tok in ("wall", "overhang", "undercut", "draft", "drc", "silkscreen", "banned material", "unauthorized material", "budget", "printable", "dfm")
     ):
         return "manufacturability"
     if any(
