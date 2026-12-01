@@ -40,6 +40,11 @@ DEFAULT_TEMP_C = 22.2222  # 72 deg F reference playing temperature
 AUTHORIZED_WORKBOOK_SHA256 = (
     "441980c77511b8cfe703973d41c0abb42d6c285b54aa7e01dbebdfef5e5bdcc8"
 )
+OWNER_PUBLICATION_APPROVAL = (
+    "2026-11-29: repository owner approved publishing these non-PII engineering rows "
+    "extracted from Flutes.xlsx (zero owner, customer, price, date, or private note PII)."
+)
+PREDECLARED_OPEN_HOLE_TOLERANCE_CENTS = 50.0  # a priori half-semitone budget before inspecting B4 holes
 
 
 @dataclass(frozen=True)
@@ -236,6 +241,100 @@ def _rms(values: Sequence[float]) -> float:
     return math.sqrt(sum(v * v for v in values) / len(values)) if values else 0.0
 
 
+def derive_fundamental_tolerance_from_calibration(
+    cal_rms_cents: float,
+    cal_uncertainty_budget_cents: dict[str, float],
+    *,
+    cal_sigma_multiplier: float = 2.0,
+    round_step_cents: float = 5.0,
+) -> float:
+    """Derive provisional fundamental tolerance strictly from calibration RMS and physical budget.
+
+    Never reads held-out validation rows or validation residuals, preserving the held-out
+    split as an independent coverage evaluation of the derived band.
+    """
+    if cal_rms_cents < 0 or not math.isfinite(cal_rms_cents):
+        raise ValueError("cal_rms_cents must be finite and non-negative")
+    if cal_sigma_multiplier <= 0 or not math.isfinite(cal_sigma_multiplier):
+        raise ValueError("cal_sigma_multiplier must be finite and positive")
+    if round_step_cents <= 0 or not math.isfinite(round_step_cents):
+        raise ValueError("round_step_cents must be finite and positive")
+    terms = [cal_sigma_multiplier * cal_rms_cents]
+    for key in (
+        "ambient_temp_plus_3c",
+        "chamber_cut_plus_0_5mm",
+        "bore_id_plus_0_25mm",
+    ):
+        val = float(cal_uncertainty_budget_cents[key])
+        if not math.isfinite(val):
+            raise ValueError(f"uncertainty budget term {key} must be finite")
+        terms.append(abs(val))
+    raw_cents = math.hypot(*terms)
+    return float(math.ceil(raw_cents / round_step_cents) * round_step_cents)
+
+
+def _calibration_uncertainty_budget(
+    cal_keys: Sequence[NafKeySpec],
+    *,
+    beta: float,
+    temp_c: float,
+) -> dict[str, float]:
+    """Compute RMS analytical physical perturbations across calibration keys only."""
+    temp_shifts: list[float] = []
+    cut_shifts: list[float] = []
+    bore_shifts: list[float] = []
+    for row in cal_keys:
+        nom = predict_naf_fundamental_hz(row, beta=beta, temp_c=temp_c)
+        temp_shifts.append(
+            abs(signed_cents(predict_naf_fundamental_hz(row, beta=beta, temp_c=temp_c + 3.0), nom))
+        )
+        cut_shifts.append(
+            abs(
+                signed_cents(
+                    predict_naf_fundamental_hz(
+                        NafKeySpec(
+                            row.key,
+                            row.target_hz,
+                            row.chamber_length_mm + 0.5,
+                            row.bore_id_mm,
+                            row.wall_mm,
+                            row.tsh_width_mm,
+                            row.tsh_length_mm,
+                        ),
+                        beta=beta,
+                        temp_c=temp_c,
+                    ),
+                    nom,
+                )
+            )
+        )
+        bore_shifts.append(
+            abs(
+                signed_cents(
+                    predict_naf_fundamental_hz(
+                        NafKeySpec(
+                            row.key,
+                            row.target_hz,
+                            row.chamber_length_mm,
+                            row.bore_id_mm + 0.25,
+                            row.wall_mm,
+                            row.tsh_width_mm,
+                            row.tsh_length_mm,
+                        ),
+                        beta=beta,
+                        temp_c=temp_c,
+                    ),
+                    nom,
+                )
+            )
+        )
+    return {
+        "ambient_temp_plus_3c": round(_rms(temp_shifts), 2),
+        "chamber_cut_plus_0_5mm": round(_rms(cut_shifts), 2),
+        "bore_id_plus_0_25mm": round(_rms(bore_shifts), 2),
+    }
+
+
 def run_naf_workbook_split_study(
     keys: Sequence[NafKeySpec] = NAF_WORKBOOK_KEYS,
     *,
@@ -243,7 +342,8 @@ def run_naf_workbook_split_study(
 ) -> dict[str, Any]:
     """Run strict calibration / held-out validation split on non-PII NAF workbook geometry.
 
-    ``B4`` is always held out in validation and never enters the ``beta`` fit.
+    ``B4`` is always held out in validation and never enters the ``beta`` fit or tolerance
+    derivation. Candidate tolerances are fixed strictly before evaluating held-out coverage.
     """
     cal = [row for idx, row in enumerate(keys) if idx % 2 == 0 and row.key != "B4"]
     val = [row for idx, row in enumerate(keys) if idx % 2 == 1 or row.key == "B4"]
@@ -267,14 +367,38 @@ def run_naf_workbook_split_study(
         return rows
 
     cal_rows = _eval(cal)
-    val_rows = _eval(val)
     cal_errs = [r["error_cents"] for r in cal_rows]
+    cal_rms = _rms(cal_errs)
+
+    # Derive fundamental tolerance strictly from calibration split + calibration physical budget.
+    cal_uncertainty = _calibration_uncertainty_budget(cal, beta=beta, temp_c=temp_c)
+    fundamental_tol_cents = derive_fundamental_tolerance_from_calibration(
+        cal_rms,
+        cal_uncertainty,
+    )
+    open_hole_tol_cents = PREDECLARED_OPEN_HOLE_TOLERANCE_CENTS
+
+    # Evaluate held-out validation split independently against the locked calibration-derived band.
+    val_rows = _eval(val)
     val_errs = [r["error_cents"] for r in val_rows]
+    val_within = [r for r in val_rows if abs(r["error_cents"]) <= fundamental_tol_cents]
+    val_exceeding = [
+        {"key": r["key"], "error_cents": r["error_cents"]}
+        for r in val_rows
+        if abs(r["error_cents"]) > fundamental_tol_cents
+    ]
 
     b4_spec = next(row for row in keys if row.key == "B4")
     b4_holes = predict_naf_scale_hz(b4_spec, NAF_B4_HOLES, beta=beta, temp_c=temp_c)
+    b4_holes_within = [h for h in b4_holes if abs(h["error_cents"]) <= open_hole_tol_cents]
+    b4_holes_exceeding = [
+        {"hole_num": h["hole_num"], "note": h["note"], "error_cents": h["error_cents"]}
+        for h in b4_holes
+        if abs(h["error_cents"]) > open_hole_tol_cents
+    ]
 
-    # Analytical physical uncertainty perturbations around B4
+    # Analytical physical uncertainty perturbations around B4 (diagnostic reference only;
+    # never used to set fundamental_tol_cents).
     b4_nom = predict_naf_fundamental_hz(b4_spec, beta=beta, temp_c=temp_c)
     temp_plus3 = signed_cents(predict_naf_fundamental_hz(b4_spec, beta=beta, temp_c=temp_c + 3.0), b4_nom)
     cut_plus05 = signed_cents(
@@ -313,6 +437,7 @@ def run_naf_workbook_split_study(
     return {
         "family": "naf_open_pipe_flute",
         "workbook_sha256": AUTHORIZED_WORKBOOK_SHA256,
+        "owner_publication_approval": OWNER_PUBLICATION_APPROVAL,
         "physical_validation_status": "physical_measurements_required",
         "physical_validation_note": (
             "Authorized Flutes.xlsx Built row for Serial #003 (White Oak, Key B4) records blank "
@@ -326,8 +451,9 @@ def run_naf_workbook_split_study(
         "calibration": {
             "n_keys": len(cal_rows),
             "keys": [r["key"] for r in cal_rows],
-            "rms_cents": round(_rms(cal_errs), 2),
+            "rms_cents": round(cal_rms, 2),
             "max_abs_cents": round(max(abs(e) for e in cal_errs), 2),
+            "uncertainty_budget_cents": cal_uncertainty,
             "rows": cal_rows,
         },
         "validation": {
@@ -336,6 +462,13 @@ def run_naf_workbook_split_study(
             "b4_held_out": True,
             "rms_cents": round(_rms(val_errs), 2),
             "max_abs_cents": round(max(abs(e) for e in val_errs), 2),
+            "tolerance_coverage": {
+                "evaluated_tolerance_cents": fundamental_tol_cents,
+                "within_tolerance_count": len(val_within),
+                "n_keys": len(val_rows),
+                "coverage_fraction": round(len(val_within) / len(val_rows), 4),
+                "exceeding_keys": val_exceeding,
+            },
             "rows": val_rows,
         },
         "b4_six_hole_design_table_comparison": {
@@ -343,6 +476,13 @@ def run_naf_workbook_split_study(
             "holes": b4_holes,
             "rms_cents": round(_rms([h["error_cents"] for h in b4_holes]), 2),
             "max_abs_cents": round(max(abs(h["error_cents"]) for h in b4_holes), 2),
+            "predeclared_tolerance_coverage": {
+                "evaluated_tolerance_cents": open_hole_tol_cents,
+                "within_tolerance_count": len(b4_holes_within),
+                "n_holes": len(b4_holes),
+                "coverage_fraction": round(len(b4_holes_within) / len(b4_holes), 4),
+                "exceeding_holes": b4_holes_exceeding,
+            },
         },
         "uncertainty_budget_cents": {
             "ambient_temp_plus_3c": round(temp_plus3, 2),
@@ -350,8 +490,18 @@ def run_naf_workbook_split_study(
             "bore_id_plus_0_25mm": round(bore_plus025, 2),
         },
         "candidate_tolerance_cents": {
-            "fundamental_provisional": 35.0,
-            "open_tone_holes_provisional": 50.0,
+            "fundamental_provisional": fundamental_tol_cents,
+            "fundamental_derivation": (
+                "ceil_5(hypot(2 * cal_rms_cents, cal_rms_temp_3c, cal_rms_cut_0_5mm, "
+                "cal_rms_bore_0_25mm)) computed strictly on the 11-key calibration split"
+            ),
+            "fundamental_status": "calibration_derived_proposal_awaiting_physical_validation",
+            "open_tone_holes_provisional": open_hole_tol_cents,
+            "open_tone_holes_derivation": (
+                "predeclared a priori half-semitone budget (50.0 cents) locked before "
+                "evaluating B4 six-hole workbook errors"
+            ),
+            "open_tone_holes_status": "predeclared_proposal_awaiting_independent_validation",
             "status": "provisional_pending_live_blow_test_trace",
         },
     }

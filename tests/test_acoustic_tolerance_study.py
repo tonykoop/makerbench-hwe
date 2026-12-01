@@ -11,8 +11,12 @@ import pytest
 from makerbench.acoustic_tolerance_study import (
     AUTHORIZED_WORKBOOK_SHA256,
     NAF_WORKBOOK_KEYS,
+    OWNER_PUBLICATION_APPROVAL,
+    PREDECLARED_OPEN_HOLE_TOLERANCE_CENTS,
     SCHEMA,
+    NafKeySpec,
     build_tolerance_study_report,
+    derive_fundamental_tolerance_from_calibration,
     hankinson_modulus_pa,
     levine_schwinger_k1_mm,
     run_naf_workbook_split_study,
@@ -67,6 +71,72 @@ def test_naf_calibration_validation_split_holds_out_b4_and_stays_honest():
     assert all(abs(h["error_cents"]) < 15.0 for h in holes[:3])
     assert study["b4_six_hole_design_table_comparison"]["status"] == "workbook_design_table_comparison_only"
 
+    # Owner publication approval is explicitly recorded
+    assert study["owner_publication_approval"] == OWNER_PUBLICATION_APPROVAL
+
+    # Independent held-out validation coverage against calibration-derived ±35 c band: 9/12
+    cov = study["validation"]["tolerance_coverage"]
+    assert cov["evaluated_tolerance_cents"] == 35.0
+    assert cov["within_tolerance_count"] == 9
+    assert cov["n_keys"] == 12
+    assert cov["coverage_fraction"] == pytest.approx(0.75)
+    assert [row["key"] for row in cov["exceeding_keys"]] == ["Bb3", "Bb4", "D5"]
+
+    # B4 six-hole coverage against predeclared ±50 c band: 5/6 (H4 exceeds)
+    hcov = study["b4_six_hole_design_table_comparison"]["predeclared_tolerance_coverage"]
+    assert hcov["evaluated_tolerance_cents"] == PREDECLARED_OPEN_HOLE_TOLERANCE_CENTS == 50.0
+    assert hcov["within_tolerance_count"] == 5
+    assert hcov["n_holes"] == 6
+    assert [row["hole_num"] for row in hcov["exceeding_holes"]] == [4]
+
+    # Explicit proposal status labels distinguish calibration-derived vs predeclared
+    cand = study["candidate_tolerance_cents"]
+    assert cand["fundamental_status"] == "calibration_derived_proposal_awaiting_physical_validation"
+    assert cand["open_tone_holes_status"] == "predeclared_proposal_awaiting_independent_validation"
+
+
+def test_tolerance_derivation_is_strictly_invariant_to_held_out_validation_rows():
+    """Mutating held-out validation rows must NEVER change the derived candidate tolerances."""
+    baseline = run_naf_workbook_split_study(NAF_WORKBOOK_KEYS)
+    base_tol = baseline["candidate_tolerance_cents"]["fundamental_provisional"]
+    base_hole_tol = baseline["candidate_tolerance_cents"]["open_tone_holes_provisional"]
+
+    # Corrupt every held-out validation key's target_hz and chamber_length dramatically
+    mutated_keys = []
+    for idx, row in enumerate(NAF_WORKBOOK_KEYS):
+        if idx % 2 == 1 or row.key == "B4":
+            mutated_keys.append(
+                NafKeySpec(
+                    row.key,
+                    row.target_hz * 1.15,
+                    row.chamber_length_mm * 0.90,
+                    row.bore_id_mm,
+                    row.wall_mm,
+                    row.tsh_width_mm,
+                    row.tsh_length_mm,
+                )
+            )
+        else:
+            mutated_keys.append(row)
+
+    mutated = run_naf_workbook_split_study(mutated_keys)
+    assert mutated["fitted_tsh_beta"] == baseline["fitted_tsh_beta"]
+    assert mutated["candidate_tolerance_cents"]["fundamental_provisional"] == base_tol
+    assert mutated["candidate_tolerance_cents"]["open_tone_holes_provisional"] == base_hole_tol
+    # Held-out coverage DOES change when held-out rows are corrupted, proving true independence
+    assert mutated["validation"]["tolerance_coverage"]["within_tolerance_count"] < 9
+
+    # Direct pure-function validation guards
+    assert derive_fundamental_tolerance_from_calibration(
+        14.36,
+        {"ambient_temp_plus_3c": 8.75, "chamber_cut_plus_0_5mm": 2.13, "bore_id_plus_0_25mm": 5.54},
+    ) == 35.0
+    with pytest.raises(ValueError):
+        derive_fundamental_tolerance_from_calibration(
+            -1.0,
+            {"ambient_temp_plus_3c": 8.75, "chamber_cut_plus_0_5mm": 2.13, "bore_id_plus_0_25mm": 5.54},
+        )
+
 
 def test_tongue_drum_uncertainty_proves_relative_interval_invariance():
     td = run_tongue_drum_uncertainty_study()
@@ -113,6 +183,10 @@ def test_report_envelope_separation_and_doc_sync():
     doc_path = REPO / "docs" / "acoustics" / "tolerance-study-1129.md"
     doc = doc_path.read_text(encoding="utf-8")
     assert "physical_measurements_required" in doc
+    assert "calibration_derived_proposal_awaiting_physical_validation" in doc
+    assert "predeclared_proposal_awaiting_independent_validation" in doc
+    assert "9 / 12" in doc and "5 / 6" in doc
+    assert "2026-11-29" in doc
     assert f"{report['naf_open_pipe_flute']['fitted_tsh_beta']:.5f}" in doc
     assert f"{report['naf_open_pipe_flute']['validation']['rms_cents']:.2f}" in doc
     assert f"{report['wood_tongue_drum']['rss_uncalibrated_absolute_cents']:.1f}" in doc
