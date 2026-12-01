@@ -26,6 +26,7 @@ import pytest
 import trimesh
 from shapely.geometry import box as sbox
 
+from makerbench import enclosure as enc
 from makerbench import geometry as geo
 from makerbench.protocol import bom_marker
 from makerbench.runner import load_task
@@ -228,7 +229,6 @@ def test_enclosure_corpus_designs_score_as_frozen():
 
 def test_unmeasurable_bodies_never_pass_the_lattice_diagnostic():
     """A body the lattice cannot measure (here: not watertight) is never a pass."""
-    from makerbench import enclosure as enc
 
     open_lid = trimesh.creation.box(extents=[10, 10, 2])
     open_lid.update_faces([i for i in range(len(open_lid.faces)) if i != 0])
@@ -237,7 +237,8 @@ def test_unmeasurable_bodies_never_pass_the_lattice_diagnostic():
     base, lid = enclosure(p)
     lid.update_faces([i for i in range(len(lid.faces)) if i != 0])
     parts = [geo.PartMesh("base", base), geo.PartMesh("lid", lid)]
-    _, l4, errors = enc.integrity_diagnostics(parts, p, dims_ok=True)
+    errors: dict[str, float] = {}
+    _, l4 = enc.integrity_diagnostics(parts, p, dims_ok=True, quality=errors)
     assert l4 == {"diagnostic_lattice_wall_measured": False, "diagnostic_lattice_min_wall": False}
     assert errors == {}  # unmeasurable is "skipped", not an error
 
@@ -343,7 +344,7 @@ def test_sheet_bend_diagnostic_failure_leaves_frozen_grade(fault, tmp_path, monk
 
 
 ENC_CAVITY_ERRORS = ("diagnostic_cavity_error", "diagnostic_error")
-ENC_LATTICE_ERRORS = ("diagnostic_lattice_wall_error", "diagnostic_error")
+ENC_LATTICE_ERRORS = ("diagnostic_lattice_error", "diagnostic_error")
 ENC_FAULTS = {
     # backend raises inside the shared helper: that measurement is False, its own error
     # key and the aggregate are 1.0, and the OTHER measurement still runs and passes
@@ -358,7 +359,7 @@ ENC_FAULTS = {
                ("diagnostic_error",), ()),
     "merge": ("makerbench.enclosure", "with_diagnostics", (), ("diagnostic_error",), ()),
 }
-ENC_ERROR_KEYS = {"diagnostic_cavity_error", "diagnostic_lattice_wall_error", "diagnostic_error"}
+ENC_ERROR_KEYS = set(enc.DIAGNOSTIC_ERROR_KEYS)
 
 
 @pytest.mark.parametrize("fault", sorted(ENC_FAULTS))
