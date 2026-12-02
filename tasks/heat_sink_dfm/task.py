@@ -19,6 +19,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "heat_sink_dfm"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "heatsink_manifest"
 ORACLE_PATH = None
 

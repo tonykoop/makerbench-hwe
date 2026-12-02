@@ -18,6 +18,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "fatigue_life_dfm"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "fatigue_manifest"
 ORACLE_PATH = None
 
