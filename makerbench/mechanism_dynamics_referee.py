@@ -89,7 +89,11 @@ def _single_3d_mujoco_rollout(
     spring_rate_n_mm: float,
     max_trigger_force_n: float,
     target_stroke_mm: float,
+    min_stroke_mm: float = 4.0,
+    max_stroke_mm: float = 6.0,
     anti_drip_retract_mm: float,
+    min_retract_mm: float = 0.8,
+    max_retract_mm: float = 1.5,
     flexure_return_force_n: float,
     trigger_sweep_deg: float,
     pivot_xz_mm: tuple[float, float],
@@ -395,7 +399,12 @@ def _single_3d_mujoco_rollout(
 
     peak_stroke_mm = float(data.qpos[j_rod]) * 1000.0
     peak_trigger_deg = math.degrees(float(data.qpos[j_trig]))
-    if peak_stroke_mm >= 0.85 * target_stroke_mm and drive_contact_steps > 0:
+    advance_ok = (
+        (min_stroke_mm <= peak_stroke_mm <= max_stroke_mm)
+        and (peak_stroke_mm >= 0.85 * target_stroke_mm)
+        and (drive_contact_steps > 0)
+    )
+    if advance_ok:
         stage_order.append("advance")
 
     # Stage 3 (0.68 - 1.08 s): Release trigger -> contact-driven anti-drip retraction!
@@ -410,7 +419,7 @@ def _single_3d_mujoco_rollout(
         data.ctrl[:] = 0.0
         data.ctrl[0] = 18.0
         data.ctrl[1] = -3.0 * float(data.qpos[j_trig])
-        if anti_drip_retract_mm > 0.0 and peak_stroke_mm >= 0.85 * target_stroke_mm:
+        if anti_drip_retract_mm > 0.0 and advance_ok:
             data.ctrl[2] = -flexure_force_cap_n
         mujoco.mj_step(model, data)
         _record(step_counter, "3_anti_drip_retract")
@@ -420,9 +429,9 @@ def _single_3d_mujoco_rollout(
     measured_retract_mm = max(0.0, peak_stroke_mm - final_pos_mm)
     retract_contact_steps = min(flex_brake_contact_steps, brake_rod_contact_steps)
     if (
-        (peak_stroke_mm >= 0.85 * target_stroke_mm)
+        advance_ok
         and (retract_contact_steps > 0)
-        and (0.75 <= measured_retract_mm <= 1.65)
+        and (min_retract_mm <= measured_retract_mm <= max_retract_mm)
     ):
         stage_order.append("anti_drip_retract")
 
@@ -572,7 +581,11 @@ def run_multibody_3d_mujoco_sweep(
     spring_rate_n_mm: float,
     max_trigger_force_n: float,
     target_stroke_mm: float,
+    min_stroke_mm: float = 4.0,
+    max_stroke_mm: float = 6.0,
     anti_drip_retract_mm: float,
+    min_retract_mm: float = 0.8,
+    max_retract_mm: float = 1.5,
     flexure_return_force_fresh_n: float = 2.0,
     flexure_return_force_aged_n: float = 2.0,
     trigger_sweep_deg: float = 18.0,
@@ -597,7 +610,11 @@ def run_multibody_3d_mujoco_sweep(
         spring_rate_n_mm=spring_rate_n_mm,
         max_trigger_force_n=max_trigger_force_n,
         target_stroke_mm=target_stroke_mm,
+        min_stroke_mm=min_stroke_mm,
+        max_stroke_mm=max_stroke_mm,
         anti_drip_retract_mm=anti_drip_retract_mm,
+        min_retract_mm=min_retract_mm,
+        max_retract_mm=max_retract_mm,
         flexure_return_force_n=flexure_return_force_fresh_n,
         trigger_sweep_deg=trigger_sweep_deg,
         pivot_xz_mm=pivot_xz_mm,
@@ -613,7 +630,11 @@ def run_multibody_3d_mujoco_sweep(
         spring_rate_n_mm=spring_rate_n_mm,
         max_trigger_force_n=max_trigger_force_n,
         target_stroke_mm=target_stroke_mm,
+        min_stroke_mm=min_stroke_mm,
+        max_stroke_mm=max_stroke_mm,
         anti_drip_retract_mm=anti_drip_retract_mm,
+        min_retract_mm=min_retract_mm,
+        max_retract_mm=max_retract_mm,
         flexure_return_force_n=flexure_return_force_aged_n,
         trigger_sweep_deg=trigger_sweep_deg,
         pivot_xz_mm=pivot_xz_mm,
