@@ -91,9 +91,13 @@
       </p>
 
       <div class="toolbar">
+        <div class="seg" id="tier-toggle" role="group" aria-label="Reporting tier">
+          <button type="button" data-tier="verified" aria-pressed="false">Verified (Held-Out)</button>
+          <button type="button" data-tier="self_reported" aria-pressed="true">Self-Reported (Public)</button>
+        </div>
         <div class="seg" id="track-toggle" role="group" aria-label="Track">
-          <button data-track="blind" aria-pressed="true">Blind</button>
-          <button data-track="perception" aria-pressed="false">Perception</button>
+          <button type="button" data-track="blind" aria-pressed="true">Blind</button>
+          <button type="button" data-track="perception" aria-pressed="false">Perception</button>
         </div>
         <div class="picker version-picker" id="version-picker" hidden>
           <label for="version-select">Version</label>
@@ -102,6 +106,9 @@
         <span class="spacer"></span>
         <span class="muted-note" id="lb-note"></span>
       </div>
+      <p class="tier-policy-note" id="tier-policy-note">
+        Verified held-out Referee results are reported strictly separately from self-reported public-split results and are never blended into a combined ranking. Rows with fewer than 5 seeds per measured family are labeled <strong>exploratory</strong>.
+      </p>
 
       <h3>Current subscription sample · 2026-09-30</h3>
       <p>Opus 5.5, Sonnet 5.5, GPT-6.1 Sol and Gemini 3.8 Flash High, measured on

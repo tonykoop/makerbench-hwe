@@ -5,11 +5,38 @@
   "use strict";
 
   var DATA = null;
+  var STATS_TAXONOMY = null;
+  var LOADED_ARCHIVE_PATH = "";
   var TRACK = "blind";
+  var TIER = "self_reported";
+  var TIER_USER_SELECTED = false;
   var EFFICIENCY_METRIC = "time";
   var FAMILY_HEATMAP_SHOW_ALL = false;
   var SORT = { key: "overall", dir: -1 }; // default: overall desc
   var charts = {}; // canvas id -> Chart instance
+
+  var TAXONOMY_META = {
+    non_compiling: { label: "Non-compiling", color: "#c4453a" },
+    tool_or_api_misuse: { label: "Tool / API misuse", color: "#d6562b" },
+    topology: { label: "Topology", color: "#b45309" },
+    unit_or_scale: { label: "Unit / scale", color: "#c79100" },
+    spatial_reasoning: { label: "Spatial reasoning", color: "#6929c4" },
+    tolerance_miss: { label: "Tolerance miss", color: "#1192e8" },
+    manufacturability: { label: "Manufacturability", color: "#005d5d" },
+    infra_error: { label: "Infra error", color: "#6b7280" },
+    other: { label: "Other", color: "#9aa1ac" },
+  };
+  var TAXONOMY_ORDER = [
+    "non_compiling",
+    "tool_or_api_misuse",
+    "topology",
+    "unit_or_scale",
+    "spatial_reasoning",
+    "tolerance_miss",
+    "manufacturability",
+    "infra_error",
+    "other",
+  ];
 
   // ---- theme --------------------------------------------------------------
   window.addEventListener("makerbench:themechange", rerenderCharts);
@@ -472,18 +499,158 @@
       eligible: eligible, overallOrder: overallOrder, coverageOrder: variantOrder };
   }
 
+  function modelTier(m) {
+    return m && m.reporting_tier === "verified" ? "verified" : "self_reported";
+  }
+
+  function statsTrackFor(m) {
+    if (LOADED_ARCHIVE_PATH) return null;
+    if (!STATS_TAXONOMY || !STATS_TAXONOMY.models || !m || !m.row_id) return null;
+    if (DATA && STATS_TAXONOMY.benchmark_version && DATA.benchmark_version &&
+        STATS_TAXONOMY.benchmark_version !== DATA.benchmark_version) {
+      return null;
+    }
+    var entry = STATS_TAXONOMY.models[m.row_id];
+    if (!entry || !entry.tracks) return null;
+    return entry.tracks[TRACK] || null;
+  }
+
+  function ciBandHTML(ci) {
+    if (!ci || ci.status !== "estimated" || ci.low == null || ci.high == null) return "";
+    var low = Number(ci.low);
+    var high = Number(ci.high);
+    if (!Number.isFinite(low) || !Number.isFinite(high)) return "";
+    var resamples = ci.n_resamples ? " (" + ci.n_resamples + " bootstrap resamples)" : "";
+    return '<span class="ci-band" title="95% percentile bootstrap CI' + escapeHTML(resamples) +
+      '">95% CI ' + low.toFixed(2) + "–" + high.toFixed(2) + "</span>";
+  }
+
+  function seedPolicyBadgeHTML(sp) {
+    if (!sp || !sp.exploratory) return "";
+    var minReq = sp.min_seeds_non_exploratory || 5;
+    var n = sp.n_seeds != null ? sp.n_seeds : 0;
+    var tip = "Exploratory: minimum " + n + " seed" + (n === 1 ? "" : "s") +
+      " per measured family (at least " + minReq + " required for non-exploratory comparisons).";
+    return '<span class="badge badge-exploratory" title="' + escapeHTML(tip) +
+      '">exploratory · min n=' + escapeHTML(n) + "</span>";
+  }
+
+  function taxonomyLabel(cat) {
+    return (TAXONOMY_META[cat] && TAXONOMY_META[cat].label) || cat;
+  }
+
+  function taxonomyColor(cat) {
+    return (TAXONOMY_META[cat] && TAXONOMY_META[cat].color) || "#9aa1ac";
+  }
+
+  function taxonomyDetailsHTML(stTrack) {
+    if (!stTrack || !stTrack.failure_profile) return "";
+    var fp = stTrack.failure_profile;
+    var nTotal = Number(fp.n_trials || 0);
+    if (!Number.isFinite(nTotal) || nTotal <= 0) return "";
+    var nFailed = Number(fp.n_failed_trials || 0);
+    if (nFailed <= 0) {
+      return '<div class="lb-taxonomy-clean">Failure taxonomy: 0 / ' + nTotal + ' failed runs</div>';
+    }
+    var counts = fp.counts || {};
+    var rates = fp.rates || {};
+    var active = TAXONOMY_ORDER.filter(function (cat) {
+      return Number(counts[cat] || 0) > 0;
+    });
+    if (!active.length) return "";
+    var totalOccurrences = active.reduce(function (acc, cat) {
+      return acc + Number(counts[cat] || 0);
+    }, 0);
+    var topCat = fp.dominant_category && counts[fp.dominant_category] ? fp.dominant_category : active[0];
+    var topRate = rates[topCat] != null ? (Number(rates[topCat]) * 100).toFixed(0) + "%" : "";
+    var summary = "Failure taxonomy · " + nFailed + "/" + nTotal + " failed runs · top: " +
+      taxonomyLabel(topCat) + (topRate ? " (" + topRate + ")" : "");
+    var segments = active.map(function (cat) {
+      var sharePct = totalOccurrences > 0 ? (Number(counts[cat]) / totalOccurrences) * 100 : 0;
+      var ratePct = rates[cat] != null ? (Number(rates[cat]) * 100).toFixed(1) : "0.0";
+      var segTip = taxonomyLabel(cat) + ": " + ratePct + "% of runs (" + counts[cat] + "/" + nTotal + ")";
+      return '<span class="taxonomy-seg" style="width:' + sharePct.toFixed(2) + '%;background:' +
+        taxonomyColor(cat) + '" title="' + escapeHTML(segTip) + '"></span>';
+    }).join("");
+    var legend = active.map(function (cat) {
+      var ratePct = rates[cat] != null ? (Number(rates[cat]) * 100).toFixed(1) : "0.0";
+      return '<span class="taxonomy-chip"><i class="taxonomy-dot" style="background:' +
+        taxonomyColor(cat) + '"></i>' + escapeHTML(taxonomyLabel(cat)) +
+        ' <strong>' + ratePct + '%</strong> <span class="taxonomy-count">(' +
+        Number(counts[cat]) + '/' + nTotal + ')</span></span>';
+    }).join("");
+    return '<details class="lb-taxonomy"><summary>' + escapeHTML(summary) +
+      '</summary><div class="taxonomy-panel">' +
+      '<div class="taxonomy-bar" role="img" aria-label="Failure category share across failed runs">' +
+      segments + '</div>' +
+      '<div class="taxonomy-legend">' + legend + '</div>' +
+      '<p class="taxonomy-note">Rates show fraction of runs hitting each failure category (max 100% per category; one run can hit multiple categories).</p>' +
+      '</div></details>';
+  }
+
+  function syncTierControls() {
+    var toggle = document.getElementById("tier-toggle");
+    var policyEl = document.getElementById("tier-policy-note");
+    if (DATA && DATA.leaderboard_tiers && DATA.leaderboard_tiers.policy && policyEl) {
+      policyEl.innerHTML = escapeHTML(DATA.leaderboard_tiers.policy) +
+        ' Rows with fewer than 5 seeds per measured family are labeled <strong>exploratory</strong>.';
+    }
+    if (!toggle || !DATA) return;
+    var trackModels = DATA.models.filter(function (m) {
+      return m.tracks[TRACK] && m.tracks[TRACK].has_data;
+    });
+    var counts = { verified: 0, self_reported: 0 };
+    trackModels.forEach(function (m) {
+      counts[modelTier(m)] += 1;
+    });
+    Array.prototype.forEach.call(toggle.querySelectorAll("button[data-tier]"), function (b) {
+      var t = b.getAttribute("data-tier");
+      var base = t === "verified" ? "Verified (Held-Out)" : "Self-Reported (Public)";
+      b.textContent = base + " (" + (counts[t] || 0) + ")";
+      b.setAttribute("aria-pressed", String(t === TIER));
+    });
+  }
+
+  function setTier(tier, userTriggered) {
+    TIER = tier === "verified" ? "verified" : "self_reported";
+    if (userTriggered) TIER_USER_SELECTED = true;
+    syncTierControls();
+    renderTable();
+  }
+
   function renderTable() {
     var fams = familyList();
     var axes = capabilityAxes().slice(0, 8);
     var minimum = DATA.overall_ranking_min_families || 4;
     var container = document.getElementById("lb-container");
     if (!container) return;
-    var models = DATA.models.filter(function (m) {
+    syncTierControls();
+    var trackModels = DATA.models.filter(function (m) {
       return m.tracks[TRACK] && m.tracks[TRACK].has_data;
     });
+    var models = trackModels.filter(function (m) {
+      return modelTier(m) === TIER;
+    });
     if (!models.length) {
-      container.innerHTML = '<div class="empty">No ' + escapeHTML(TRACK) + ' results yet.</div>';
-      document.getElementById("lb-note").textContent = "";
+      if (TIER === "verified") {
+        container.innerHTML = '<div class="empty empty-tier-panel">' +
+          '<h4>No Referee-verified held-out core rows published on the ' + escapeHTML(TRACK) + ' track yet</h4>' +
+          '<p>Verified held-out results are cryptographically attested offline and are never blended with public-split self-reported runs. ' +
+          'Switch to <strong>Self-Reported (Public)</strong> to browse community runs, or inspect the dedicated Verified Tier on ' +
+          '<a href="challenge.html">Multi-Physics Challenges</a>.</p>' +
+          '<div class="empty-tier-actions">' +
+          '<button type="button" class="btn btn-primary" data-switch-tier="self_reported">View Self-Reported (Public) (' + trackModels.length + ')</button>' +
+          '<a class="btn btn-ghost" href="challenge.html">Open Multi-Physics Challenges →</a>' +
+          '</div></div>';
+        var switchBtn = container.querySelector('[data-switch-tier="self_reported"]');
+        if (switchBtn) {
+          switchBtn.addEventListener("click", function () { setTier("self_reported", true); });
+        }
+        document.getElementById("lb-note").textContent = "0 verified models · " + fams.length + " families";
+      } else {
+        container.innerHTML = '<div class="empty">No ' + escapeHTML(TRACK) + ' results yet.</div>';
+        document.getElementById("lb-note").textContent = "";
+      }
       return;
     }
     var ranking = leaderboardRanking(models);
@@ -517,30 +684,47 @@
     }
     function familyDetails(m) {
       var tr = m.tracks[TRACK];
-      var html = '<details class="lb-families"><summary>Per-family scores</summary>' +
-        '<table class="lb-family-table"><thead><tr><th scope="col">Task family</th><th scope="col">Score /4</th></tr></thead><tbody>';
+      var stTrack = statsTrackFor(m);
+      var stFams = (stTrack && stTrack.families) || {};
+      var html = taxonomyDetailsHTML(stTrack) +
+        '<details class="lb-families"><summary>Per-family scores</summary>' +
+        '<table class="lb-family-table"><thead><tr><th scope="col">Task family</th><th scope="col">Score /4</th><th scope="col">95% CI</th></tr></thead><tbody>';
       fams.forEach(function (f) {
-        html += '<tr><th scope="row">' + escapeHTML(f.title) + '</th>' + cellHTML(tr.families[f.id]) + '</tr>';
+        var famStats = stFams[f.id] || null;
+        var famCi = famStats && famStats.bootstrap_ci95;
+        var ciCell = '<td class="lb-family-ci">—</td>';
+        if (famCi && famCi.status === "estimated" && famCi.low != null && famCi.high != null) {
+          ciCell = '<td class="lb-family-ci">' + Number(famCi.low).toFixed(2) + '–' + Number(famCi.high).toFixed(2) + '</td>';
+        }
+        html += '<tr><th scope="row">' + escapeHTML(f.title) + '</th>' + cellHTML(tr.families[f.id]) + ciCell + '</tr>';
       });
       return html + '</tbody></table></details>';
     }
     function row(m, rank, variant) {
       var tr = m.tracks[TRACK];
+      var stTrack = statsTrackFor(m);
+      var axisCi = stTrack && stTrack.capability_axis_bootstrap_ci95;
+      var seedPolicy = stTrack && stTrack.seed_policy;
       var cls = variant ? "lb-variant" : "lb-primary";
       if (m.is_control) cls += " is-control";
       if (m.is_human_baseline) cls += " is-human";
-      if (m.result_provenance === "official") cls += " is-official";
+      if (m.result_provenance === "official" || modelTier(m) === "verified") cls += " is-official";
       var html = '<tr class="' + cls + '"><td data-label="Rank" class="lb-rank">' + (rank || '—') + '</td>';
       html += '<td data-label="Model" class="model-col"><a class="model-name" href="' + escapeHTML(m.model_page || "#") + '">' +
         modelLabel(m) + '</a>' +
+        (modelTier(m) === "verified" ? '<span class="badge badge-verified" title="Referee-attested held-out split">verified</span>' : '') +
         (m.is_control ? '<span class="badge badge-control">control</span>' : '') +
-        (m.is_human_baseline ? '<span class="badge badge-human">human</span>' : '') + '</td>';
+        (m.is_human_baseline ? '<span class="badge badge-human">human</span>' : '') +
+        seedPolicyBadgeHTML(seedPolicy) + '</td>';
       var tip = (tr.n_seeds_total || 0) + ' seeds across ' + coverage(m) + ' families';
       if (tr.overall_mean_stderr != null) tip += ' · stderr ±' + tr.overall_mean_stderr.toFixed(2);
-      if (tr.overall_score_ci95_low != null && tr.overall_score_ci95_high != null) {
+      if (axisCi && axisCi.status === "estimated" && axisCi.low != null && axisCi.high != null) {
+        tip += ' · 95% bootstrap CI ' + Number(axisCi.low).toFixed(2) + '–' + Number(axisCi.high).toFixed(2);
+      } else if (tr.overall_score_ci95_low != null && tr.overall_score_ci95_high != null) {
         tip += ' · 95% CI ' + tr.overall_score_ci95_low.toFixed(2) + '–' + tr.overall_score_ci95_high.toFixed(2);
       }
-      html += '<td class="cell-overall" data-label="Overall /4" title="' + escapeHTML(tip) + '">' + score(tr.overall_mean) + '</td>';
+      html += '<td class="cell-overall" data-label="Overall /4" title="' + escapeHTML(tip) + '">' +
+        score(tr.overall_mean) + ciBandHTML(axisCi) + '</td>';
       html += '<td data-label="Coverage" class="lb-coverage">' + coverage(m) + ' / ' + fams.length + '</td>';
       html += labelled(costCell(tr), 'Cost');
       html += labelled(metricCell(formatDuration(tr.mean_wall_time_s), 'Mean wall-clock runtime', 'unknown'), 'Time');
@@ -673,6 +857,13 @@
       harnessBadge: harnessBadge,
       spreadTip: spreadTip,
       cellHTML: cellHTML,
+    };
+    window.MakerBenchStats = {
+      modelTier: modelTier,
+      ciBandHTML: ciBandHTML,
+      seedPolicyBadgeHTML: seedPolicyBadgeHTML,
+      taxonomyDetailsHTML: taxonomyDetailsHTML,
+      TAXONOMY_META: TAXONOMY_META,
     };
     window.plainLabel = plainLabel;
     window.harnessLabel = harnessLabel;
@@ -2243,6 +2434,12 @@
   // switching versions doesn't bounce the user back to Blind.
   function applyData(data) {
     DATA = data;
+    if (!TIER_USER_SELECTED) {
+      var hasVerified = (data.models || []).some(function (m) {
+        return modelTier(m) === "verified";
+      });
+      TIER = hasVerified ? "verified" : "self_reported";
+    }
     var status = document.querySelector("[data-site-data-status]");
     if (status) status.hidden = true;
     var headline = document.getElementById("headline");
@@ -2262,6 +2459,7 @@
 
   // Load the live latest payload (empty path) or an archived snapshot.
   function loadVersion(path) {
+    LOADED_ARCHIVE_PATH = path || "";
     var url = path ? "data/" + path : "data/leaderboard.json";
     fetch(url, { cache: "no-cache" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -2390,6 +2588,9 @@
     // version switch without rebinding).
     var histogramPicker = document.getElementById("hist-model");
     if (histogramPicker) histogramPicker.addEventListener("change", renderHistChart);
+    Array.prototype.forEach.call(document.querySelectorAll("#tier-toggle button"), function (b) {
+      b.addEventListener("click", function () { setTier(b.getAttribute("data-tier"), true); });
+    });
     Array.prototype.forEach.call(document.querySelectorAll("#track-toggle button"), function (b) {
       b.addEventListener("click", function () { setTrack(b.getAttribute("data-track")); });
     });
@@ -2415,12 +2616,19 @@
   loadGetStarted();
   renderArena();
 
-  fetch("data/leaderboard.json", { cache: "no-cache" })
-    .then(function (r) {
+  Promise.all([
+    fetch("data/leaderboard.json", { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
+    }),
+    fetch("data/stats_taxonomy.json", { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; }),
+  ])
+    .then(function (results) {
+      STATS_TAXONOMY = results[1];
+      boot(results[0]);
     })
-    .then(boot)
     .catch(function () {
       showSiteDataError();
     });
