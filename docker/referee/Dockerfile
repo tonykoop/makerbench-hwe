@@ -54,7 +54,7 @@ RUN python3 -m venv --system-site-packages /opt/referee-venv \
         "typer>=0.12,<1.0" \
         "build123d>=0.7,<1.0"
 
-RUN /opt/referee-venv/bin/pip install --no-cache-dir "rtree>=1.2,<2.0"
+RUN /opt/referee-venv/bin/pip install --no-cache-dir "rtree>=1.2,<2.0" "mujoco>=3.2,<5.0" "pillow>=10.0,<12.0"
 
 # Headless KiCad CLI (DRC, ERC, SVG layout renders, Gerber & 3D STEP PCB export)
 RUN apt-get update && apt-get install -y --no-install-recommends \

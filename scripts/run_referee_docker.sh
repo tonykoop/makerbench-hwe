@@ -173,6 +173,7 @@ PY
       exit 2
     }
     MODEL_ABS="$(realpath "${MODEL}")"
+    MODEL_DIR="$(dirname "${MODEL_ABS}")"
     BOM_ABS="$(realpath "${BOM}")"
     mkdir -p "${OUT}"
     OUT_ABS="$(realpath "${OUT}")"
@@ -182,6 +183,12 @@ PY
       -v "${BOM_ABS}:/work/in/bom.json:ro"
       -v "${OUT_ABS}:/work/out"
     )
+    if [[ -f "${MODEL_DIR}/manifest.json" ]]; then
+      RUN_ARGS+=(-v "${MODEL_DIR}/manifest.json:/work/in/manifest.json:ro")
+    fi
+    if [[ -d "${MODEL_DIR}/parts" ]]; then
+      RUN_ARGS+=(-v "${MODEL_DIR}/parts:/work/in/parts:ro")
+    fi
     CHALLENGE_ARG="${CHALLENGE}"
     if [[ -f "${CHALLENGE}" ]]; then
       RUN_ARGS+=(-v "$(realpath "${CHALLENGE}"):/work/in_challenge/challenge.json:ro")
