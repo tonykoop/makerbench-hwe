@@ -331,6 +331,8 @@ JS_TRIALS_ALLOWLIST: dict[str, tuple[str, frozenset]] = {
     'site/assets/app.js': (_DERIVED, frozenset({
         '"<td class=\\"num\\">" + escapeHTML(String(r.n_objective_trials || 0)) + "</td></tr>";',
         '"<th class=\\"num\\">Trials</th></tr></thead>" +',
+        'var nFailed = Number(fp.n_failed_trials || 0);',
+        'var nTotal = Number(fp.n_trials || 0);',
     })),
 }
 
