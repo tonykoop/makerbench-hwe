@@ -748,10 +748,13 @@ def render_flat_pattern_png(
     bend_table: Sequence[BendSpec],
     out_png: Path,
 ) -> None:
-    """Render a shop-ready 2D flat-pattern DXF + dashed bend-line diagram."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    """Render a shop-ready 2D flat-pattern DXF + dashed bend-line diagram (skipped if matplotlib absent)."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
 
     if not pv.ok:
         return

@@ -368,11 +368,14 @@ def _render_pod_overview(
     spec: MissionChallengeSpec,
     out_png: Path,
 ) -> None:
-    """Render side + top orthographic geometry views with COTS keep-out overlays."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
+    """Render side + top orthographic geometry views with COTS keep-out overlays (skipped if matplotlib absent)."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.patches import Rectangle
+    except ImportError:
+        return
     import numpy as np
 
     verts = np.asarray(mesh.vertices)
