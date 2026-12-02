@@ -91,6 +91,13 @@ CLAIM_RE = re.compile(
     r"(?:\s+tol:\s*(?P<tol>\S+))?\s*-->",
     re.DOTALL,
 )
+CLAIM_CI_RE = re.compile(
+    r"<!--\s*claim_ci:\s*(?P<point>\S+)\s*\[\s*(?P<lo>[^,\s\]]+)\s*,\s*(?P<hi>[^,\s\]]+)\s*\]"
+    r"(?:\s+at:\s*\"(?P<at>[^\"]*)\")?"
+    r"\s+source:\s*(?P<source>.+?)"
+    r"(?:\s+tol:\s*(?P<tol>\S+))?\s*-->",
+    re.DOTALL,
+)
 NOCHECK_RE = re.compile(
     r"<!--\s*nocheck:\s*(?P<items>.+?)\s+reason:\s*(?P<reason>.*?)\s*-->",
     re.DOTALL,
@@ -294,6 +301,33 @@ def resolve_table(path: Path, selector: str) -> float:
     return to_number(row[params["col"]])
 
 
+def resolve_source_object(source: str, root: Path) -> dict[str, object]:
+    """Resolve a JSON pointer source to a dict object (used by ``claim_ci:``)."""
+    path_text, sep, selector = source.strip().partition("#")
+    if not sep:
+        raise SourceError("source needs PATH#SELECTOR")
+    path = (root / path_text).resolve()
+    try:
+        path.relative_to(root.resolve())
+    except ValueError as exc:
+        raise SourceError(f"source {path_text!r} is outside the repository") from exc
+    if not path.is_file():
+        raise SourceError(f"source file {path_text!r} not found")
+    if path.suffix != ".json":
+        raise SourceError("claim_ci source must be a .json file")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SourceError(f"invalid JSON in {path_text!r}: {exc}") from exc
+    nodes: list[object] = [data]
+    fanned = False
+    for token in _pointer_tokens(selector):
+        nodes, fanned = _step(nodes, token, fanned)
+    if fanned or len(nodes) != 1 or not isinstance(nodes[0], dict):
+        raise SourceError("claim_ci pointer must resolve to a single JSON object")
+    return nodes[0]
+
+
 def resolve_source(source: str, root: Path) -> float:
     path_text, sep, selector = source.strip().partition("#")
     if not sep:
@@ -407,6 +441,81 @@ def _bind(tokens: list[Token], visible: str, value: str, at: str | None) -> tupl
     return hits[0], ""
 
 
+def _is_confidence_token(tok: Token, visible: str, next_start: int) -> bool:
+    """True when ``tok`` states a CI confidence level such as ``95%`` or ``95 percent``."""
+    between = visible[tok.end : next_start].lower()
+    if "ci" not in between and "confidence" not in between:
+        return False
+    if tok.text.endswith("%"):
+        return True
+    return bool(re.match(r"^\s*(?:percent|pct)\b", between))
+
+
+def _bind_ci(
+    tokens: list[Token],
+    visible: str,
+    point: str,
+    lo_str: str,
+    hi_str: str,
+    at: str | None,
+) -> tuple[list[Token] | None, Token | None, str]:
+    """Bind a CI-qualified phrase ``POINT (95% CI [LO, HI])``, ``POINT (95 percent CI [LO, HI])``,
+    or ``POINT [LO, HI]``.
+
+    Returns ``(bound_triple, optional_confidence_token, error_reason)``.
+    """
+    want_pt, want_lo, want_hi = canonical(point), canonical(lo_str), canonical(hi_str)
+    if at is not None:
+        starts = [m.start() for m in re.finditer(re.escape(at), visible)]
+        if not starts:
+            return None, None, f"STALE: context {at!r} not found in the section text"
+        if len(starts) > 1:
+            return None, None, f"AMBIGUOUS: context {at!r} occurs {len(starts)} times"
+        span_lo, span_hi = starts[0], starts[0] + len(at)
+        sub = [tok for tok in tokens if span_lo <= tok.start and tok.end <= span_hi]
+        # Find ordered subsequence matching (point, lo, hi)
+        idx_pt = next((i for i, t in enumerate(sub) if canonical(t.text) == want_pt), None)
+        if idx_pt is None:
+            return None, None, f"STALE: {point} not found inside context {at!r}"
+        idx_lo = next((i for i in range(idx_pt + 1, len(sub)) if canonical(sub[i].text) == want_lo), None)
+        if idx_lo is None:
+            return None, None, f"STALE: CI lower bound {lo_str} not found after {point} inside context {at!r}"
+        idx_hi = next((i for i in range(idx_lo + 1, len(sub)) if canonical(sub[i].text) == want_hi), None)
+        if idx_hi is None:
+            return None, None, f"STALE: CI upper bound {hi_str} not found after {lo_str} inside context {at!r}"
+        conf_tok = None
+        for t in sub[idx_pt + 1 : idx_lo]:
+            if _is_confidence_token(t, visible, sub[idx_lo].start):
+                conf_tok = t
+                break
+        return [sub[idx_pt], sub[idx_lo], sub[idx_hi]], conf_tok, ""
+
+    # Without `at:`, locate a unique `POINT ... [LO, HI]` occurrence in the section.
+    matches: list[tuple[list[Token], Token | None]] = []
+    for i, t_pt in enumerate(tokens):
+        if canonical(t_pt.text) != want_pt:
+            continue
+        # Look ahead at most 2 tokens (allowing an optional `95%` / `95 percent` confidence token).
+        for j in range(i + 1, min(i + 3, len(tokens) - 1)):
+            t_lo, t_hi = tokens[j], tokens[j + 1]
+            if canonical(t_lo.text) != want_lo or canonical(t_hi.text) != want_hi:
+                continue
+            between_pt_lo = visible[t_pt.end : t_lo.start]
+            between_lo_hi = visible[t_lo.end : t_hi.start]
+            after_hi = visible[t_hi.end : t_hi.end + 4]
+            if "[" in between_pt_lo and "," in between_lo_hi and "]" in after_hi:
+                conf_tok = None
+                if j == i + 2 and _is_confidence_token(tokens[i + 1], visible, t_lo.start):
+                    conf_tok = tokens[i + 1]
+                matches.append(([t_pt, t_lo, t_hi], conf_tok))
+                break
+    if not matches:
+        return None, None, f"STALE: CI claim {point} [{lo_str}, {hi_str}] not found in the section text"
+    if len(matches) > 1:
+        return None, None, f"AMBIGUOUS: CI claim {point} [{lo_str}, {hi_str}] occurs {len(matches)} times; add at: \"context\""
+    return matches[0][0], matches[0][1], ""
+
+
 def check_document(path: Path, root: Path, report: Report) -> None:
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
     text = path.read_text(encoding="utf-8")
@@ -492,6 +601,107 @@ def check_document(path: Path, root: Path, report: Report) -> None:
                     f"tolerance {tolerance:g} ({source})",
                 )
 
+        for m in CLAIM_CI_RE.finditer(section):
+            line = line_of(text, start + m.start())
+            pt_str, lo_str, hi_str = m.group("point"), m.group("lo"), m.group("hi")
+            source = m.group("source").strip()
+            for part_name, raw_tok in (("point", pt_str), ("low", lo_str), ("high", hi_str)):
+                try:
+                    parse_displayed(raw_tok)
+                except ValueError:
+                    report.add("error", rel, line, f"claim_ci {part_name} {raw_tok!r} is not a number")
+                    break
+            else:
+                triple, conf_tok, why = _bind_ci(tokens, visible, pt_str, lo_str, hi_str, m.group("at"))
+                if triple is None:
+                    report.add("error", rel, line, f"{why} (claim_ci {pt_str} [{lo_str}, {hi_str}])")
+                    continue
+                for tok in triple:
+                    tok.bound = True
+                tol = None
+                if m.group("tol"):
+                    try:
+                        tol = float(m.group("tol"))
+                    except ValueError:
+                        report.add("error", rel, line, f"bad tol {m.group('tol')!r}")
+                        continue
+                try:
+                    ci_obj = resolve_source_object(source, root)
+                except SourceError as exc:
+                    report.add("error", rel, line, f"MISSING source for claim_ci ({source}): {exc}")
+                    continue
+                mean_raw = ci_obj.get("mean", ci_obj.get("value"))
+                low_raw = ci_obj.get("low")
+                high_raw = ci_obj.get("high")
+                if mean_raw is None or low_raw is None or high_raw is None:
+                    report.add(
+                        "error",
+                        rel,
+                        line,
+                        f"MISSING CI fields (mean/low/high) in {source}",
+                    )
+                    continue
+                try:
+                    actual_mean = to_number(mean_raw)
+                    actual_lo = to_number(low_raw)
+                    actual_hi = to_number(high_raw)
+                except SourceError as exc:
+                    report.add("error", rel, line, f"INVALID CI numeric fields in {source}: {exc}")
+                    continue
+                if actual_lo > actual_hi + 1e-9:
+                    report.add("error", rel, line, f"INVALID CI bounds low={actual_lo:g} > high={actual_hi:g} ({source})")
+                    continue
+                checks = [
+                    ("mean", pt_str, actual_mean),
+                    ("low", lo_str, actual_lo),
+                    ("high", hi_str, actual_hi),
+                ]
+                if conf_tok is not None and ci_obj.get("confidence") is not None:
+                    conf_tok.bound = True
+                    conf_text = conf_tok.text if conf_tok.text.endswith("%") else f"{conf_tok.text}%"
+                    checks.append(("confidence", conf_text, to_number(ci_obj["confidence"])))
+                # Check sibling seed_policy when the claimed context uses non-exploratory wording.
+                path_part, _, ptr_part = source.partition("#")
+                parent_ptr = ptr_part.rsplit("/", 1)[0] if "/" in ptr_part else ""
+                sibling_policy: dict[str, object] | None = None
+                if parent_ptr:
+                    try:
+                        parent_obj = resolve_source_object(f"{path_part}#{parent_ptr}", root)
+                        if isinstance(parent_obj.get("seed_policy"), dict):
+                            sibling_policy = parent_obj["seed_policy"]  # type: ignore[assignment]
+                    except SourceError:
+                        sibling_policy = None
+                all_ok = True
+                if sibling_policy and sibling_policy.get("exploratory") is True:
+                    ctx_text = (m.group("at") or visible[triple[0].start : triple[2].end + 40]).lower()
+                    if re.search(r"\b(?:confirmatory|non-exploratory|statistically\s+significant)\b", ctx_text):
+                        all_ok = False
+                        report.add(
+                            "error",
+                            rel,
+                            line,
+                            f"MISMATCH claim_ci seed_policy: text claims non-exploratory status while "
+                            f"source seed_policy is exploratory (n_seeds={sibling_policy.get('n_seeds')}) ({source})",
+                        )
+                for field_name, claimed_str, actual_val in checks:
+                    ok, claimed_val, tolerance = compare(claimed_str, actual_val, tol)
+                    if not ok:
+                        all_ok = False
+                        report.add(
+                            "error",
+                            rel,
+                            line,
+                            f"MISMATCH claim_ci {field_name} {claimed_str} (={claimed_val:g}) vs source "
+                            f"{actual_val:g}, tolerance {tolerance:g} ({source})",
+                        )
+                if all_ok:
+                    report.add(
+                        "ok",
+                        rel,
+                        line,
+                        f"CI {pt_str} [{lo_str}, {hi_str}] == {actual_mean:g} [{actual_lo:g}, {actual_hi:g}] ({source})",
+                    )
+
         for tok in tokens:
             if tok.in_quote and not tok.bound:
                 report.add("warning", rel, line_of(text, start + tok.start), f"UNCITED number {tok.text} in quoted text")
@@ -501,7 +711,7 @@ def default_targets(root: Path) -> list[Path]:
     targets = set(root.glob(CASE_STUDY_GLOB))
     for path in root.glob(DEFAULT_GLOB):
         text = path.read_text(encoding="utf-8")
-        if "<!-- claim:" in text or "<!-- nocheck:" in text:
+        if "<!-- claim:" in text or "<!-- claim_ci:" in text or "<!-- nocheck:" in text:
             targets.add(path)
     return sorted(targets)
 
