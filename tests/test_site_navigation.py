@@ -23,7 +23,7 @@ def load(name, path):
 
 nav = load('shared_site_navigation', SITE / 'navigation.py')
 drift = load('navigation_drift', SITE / 'check_data_drift.py')
-PRIMARY = ('Leaderboard', 'Matchups', 'Charts', 'Tasks', 'Arena', 'About')
+PRIMARY = ('Leaderboard', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About')
 
 
 def test_every_published_page_has_the_shared_prerendered_header():
@@ -141,3 +141,24 @@ def test_reusing_a_build_directory_refreshes_authoritative_blog_content(tmp_path
     assert 'First version' not in rendered
     assert rendered.count('<!-- site-nav:header -->') == 1
     assert 'href="../leaderboard.html"' in rendered
+
+
+def test_published_pages_use_makerbench_hwe_canonical_and_og_urls():
+    targets = [*sorted(SITE.rglob('*.html')), SITE / 'README.md']
+    stale = [
+        str(page.relative_to(SITE))
+        for page in targets
+        if page.is_file() and 'https://tonykoop.github.io/makerbench/' in page.read_text(encoding='utf-8')
+    ]
+    assert stale == []
+
+
+def test_homepage_multi_physics_proof_strip_images_resolve():
+    html = (SITE / 'index.html').read_text(encoding='utf-8')
+    match = re.search(r'<div class="proof-block" id="proof-strip">.*?<!-- Stat strip:', html, re.S)
+    assert match is not None
+    srcs = re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', match.group(0))
+    assert len(srcs) == 4
+    for src in srcs:
+        asset = SITE / src
+        assert asset.is_file() and asset.stat().st_size > 0, src
