@@ -30,6 +30,8 @@ from typing import Any, Optional
 import numpy as np
 import trimesh
 
+from .geometry import split_bodies
+
 
 def mujoco_dynamics_available() -> bool:
     try:
@@ -52,7 +54,7 @@ def _mesh_asset_xml(parts_dir: Path, names: tuple[str, ...]) -> str:
 def _split_l_housing_convex(mesh: trimesh.Trimesh) -> list[trimesh.Trimesh]:
     """Decompose a single-body L-shaped housing half into convex sub-volumes so MuJoCo's
     per-geom convex hull does not bridge diagonally across the internal mechanism bay."""
-    pieces = mesh.split(only_watertight=False)
+    pieces = split_bodies(mesh)
     if len(pieces) > 1:
         return list(pieces)
     # Single-body L-extrusion: slice horizontally at z=48 mm into lower grip + upper body
