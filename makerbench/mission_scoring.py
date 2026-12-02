@@ -136,6 +136,15 @@ def compute_pareto_efficiency_score(
             sm_pts += 15.0 * _headroom_ratio_max(blank_area, max_area, cap=0.65) / 0.65
         components["sheet_metal_efficiency_pts"] = round(sm_pts, 2)
 
+    if spec.rf_keepout_requirements is not None:
+        rf = spec.rf_keepout_requirements
+        rf_pts = 0.0
+        det = headline.get("estimated_detuning_pct")
+        rf_pts += 12.0 * _headroom_ratio_max(det, rf.max_estimated_detuning_pct, cap=0.85) / 0.85
+        m_clr = headline.get("min_metal_fastener_clearance_mm")
+        rf_pts += 8.0 * _headroom_ratio_min(m_clr, rf.min_metal_fastener_clearance_mm, cap=0.85) / 0.85
+        components["rf_keepout_margin_pts"] = round(rf_pts, 2)
+
     total = round(100.0 + sum(components.values()), 2)
     return {
         "pareto_efficiency_score": total,
