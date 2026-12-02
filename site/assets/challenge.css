@@ -249,6 +249,110 @@
   color: #f8fafc;
 }
 
+.ch-3d-btn--danger {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(127, 29, 29, 0.45);
+  color: #fecaca;
+}
+
+.ch-replay-host {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #0b1220;
+}
+
+.ch-replay-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+}
+
+.ch-replay-scrubber {
+  flex: 1 1 140px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.ch-replay-modes {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.ch-replay-stage {
+  width: 100%;
+  background: #0b1220;
+}
+
+.ch-replay-canvas {
+  width: 100%;
+  display: block;
+}
+
+.ch-callout-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  background: #0f172a;
+  border-top: 1px solid #334155;
+}
+
+.ch-callout-chip {
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.ch-callout-chip--pass {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.ch-callout-chip--fail {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.ch-compare-head {
+  margin-bottom: 0.85rem;
+}
+
+.ch-compare-select {
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #f1f5f9;
+  font-size: 0.8rem;
+}
+
+.ch-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.9rem;
+  margin-top: 0.85rem;
+}
+
+.ch-compare-diff {
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+
+.ch-diff-changed td:nth-child(2),
+.ch-diff-changed td:nth-child(3) {
+  font-weight: 600;
+}
+
 .ch-3d-hint {
   margin-left: auto;
   font-size: 0.76rem;
