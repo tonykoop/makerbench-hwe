@@ -10,7 +10,7 @@ import pytest
 
 playwright = pytest.importorskip('playwright.sync_api')
 ROOT = Path(__file__).resolve().parents[1]
-PRIMARY = ['Leaderboard', 'Matchups', 'Charts', 'Tasks', 'Arena', 'About']
+PRIMARY = ['Leaderboard', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About']
 
 
 @pytest.fixture(scope='module')
@@ -71,6 +71,7 @@ def test_phone_menu_keyboard_focus_escape_and_link(base, browser, width):
     menu.click()
     assert not nav.is_visible()
     menu.click()
+    nav.locator('summary').click()
     nav.get_by_role('link', name='Matchups', exact=True).click()
     assert page.url == base + 'matchups.html'
     assert page.locator('#matchups article').count() == 132
