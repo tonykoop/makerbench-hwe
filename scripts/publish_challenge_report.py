@@ -17,6 +17,7 @@ Tier separation (#1185):
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import shutil
 import sys
@@ -27,7 +28,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from makerbench.verified_split import verify_attestation_report  # noqa: E402
+from makerbench.verified_split import (  # noqa: E402
+    compute_artifact_sha256s,
+    verify_attestation_report,
+)
 
 SITE_DIR = REPO_ROOT / "site"
 CHALLENGES_JSON = SITE_DIR / "data" / "challenges.json"
@@ -116,10 +120,32 @@ def publish_report(
 
     asset_rel_dir = Path("assets") / "challenges" / cid / eid
     asset_abs_dir = site_dir / asset_rel_dir
-    asset_abs_dir.mkdir(parents=True, exist_ok=True)
 
+    # For verified reports, verify SHA-256 of EVERY rendered PNG artifact BEFORE copying.
+    raw_artifacts = report.get("artifacts") or {}
+    if reporting_tier == "verified":
+        declared_pngs = {
+            k: v for k, v in raw_artifacts.items() if isinstance(v, str) and v.endswith(".png")
+        }
+        signed_hashes = report.get("artifact_sha256s") or {}
+        if declared_pngs or signed_hashes:
+            if set(declared_pngs) != set(signed_hashes):
+                raise PermissionError(
+                    "Verified report PNG artifacts do not match signed artifact_sha256s keys."
+                )
+            try:
+                actual_hashes = compute_artifact_sha256s(declared_pngs, report_json.parent)
+            except (FileNotFoundError, ValueError) as exc:
+                raise PermissionError(f"Verified PNG artifact integrity check failed: {exc}") from exc
+            for key, expected_hash in signed_hashes.items():
+                if not hmac.compare_digest(actual_hashes.get(key, ""), str(expected_hash)):
+                    raise PermissionError(
+                        f"Verified PNG artifact {key!r} SHA-256 mismatch against signed attestation."
+                    )
+
+    asset_abs_dir.mkdir(parents=True, exist_ok=True)
     published_artifacts: dict[str, str] = {}
-    for key, filename in (report.get("artifacts") or {}).items():
+    for key, filename in raw_artifacts.items():
         if not filename.endswith(".png"):
             continue
         src = report_json.parent / filename
