@@ -21,6 +21,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "tolerance_stack_gdt"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "tolstack_manifest"
 ORACLE_PATH = None
 

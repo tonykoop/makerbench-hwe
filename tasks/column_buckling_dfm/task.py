@@ -18,6 +18,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "column_buckling_dfm"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "column_manifest"
 ORACLE_PATH = None
 

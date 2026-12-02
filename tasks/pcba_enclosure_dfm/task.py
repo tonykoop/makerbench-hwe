@@ -20,6 +20,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "pcba_enclosure_dfm"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "pcba_enclosure_manifest"
 ORACLE_PATH = None
 

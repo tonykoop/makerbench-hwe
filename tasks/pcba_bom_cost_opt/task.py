@@ -28,6 +28,7 @@ import sys
 from makerbench.schema import TaskSpec
 
 TASK_ID = "pcba_bom_cost_opt"
+ARTIFACT_KIND = "manifest"
 SOURCE_FORMAT = "bom_cost_manifest"
 ORACLE_PATH = None
 
