@@ -53,7 +53,12 @@ def backfill(payload: dict[str, Any], challenges_dir: Path) -> dict[str, list[st
     report: dict[str, list[str]] = {"verified": [], "backfilled": [], "skipped": []}
     for ch in payload.get("challenges", []):
         cid = ch["challenge_id"]
-        spec = load_challenge_spec(challenges_dir / cid / "challenge.json")
+        spec_path = challenges_dir / cid / "challenge.json"
+        raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        if raw_spec.get("domain") in ("industrial-mechanisms", "uav-mission") or "geometry" not in raw_spec:
+            ch["entries"] = rank_entries(ch.get("entries", []))
+            continue
+        spec = load_challenge_spec(spec_path)
         for entry in ch.get("entries", []):
             tag = f"{cid}/{entry['entrant_id']}"
             known = entry_pareto(entry)
