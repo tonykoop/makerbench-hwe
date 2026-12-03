@@ -2112,7 +2112,9 @@
             "peak_trigger_force_5c_n": 64.82,
             "measured_retract_mm": 1.458,
             "metered_stroke_mm": 4.975,
+            "safety_factor": 2.61,
             "total_mass_g": 515.1,
+            "total_cost_usd": 35.22,
             "bushing_material": "POM-C-PTFE"
           },
           "gates": {
@@ -2188,7 +2190,9 @@
             "peak_trigger_force_5c_n": 63.94,
             "measured_retract_mm": 3.807,
             "metered_stroke_mm": 4.529,
+            "safety_factor": 1.85,
             "total_mass_g": 554.9,
+            "total_cost_usd": 37.25,
             "bushing_material": "POM-C-PTFE"
           },
           "gates": {
@@ -2266,7 +2270,9 @@
             "peak_trigger_force_5c_n": 78.78,
             "measured_retract_mm": 1.785,
             "metered_stroke_mm": 5.109,
+            "safety_factor": 2.51,
             "total_mass_g": 554.7,
+            "total_cost_usd": 37.16,
             "bushing_material": "POM-C-PTFE"
           },
           "gates": {

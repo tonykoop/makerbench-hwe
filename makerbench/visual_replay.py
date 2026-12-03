@@ -2,7 +2,7 @@
 
 Generates deterministic, zero-CAD-leakage visual replay artifacts from any
 ``referee_report.json`` so ``site/challenge.html`` can animate design behavior,
-head-to-head model differences, and exact Referee failure points without ever
+head-to-head model differences, and illustrative Referee failure callouts without ever
 exposing candidate source code, STEP, or STL files:
 
 - ``visual_replay.json``: Structured timeline + annotated failure callouts +
@@ -43,14 +43,27 @@ _GREEN_DARK = (6, 78, 59)
 _AMBER_DARK = (120, 53, 15)
 
 
-def _as_float(val: Any, default: float = 0.0) -> float:
+def _opt_float(val: Any) -> float | None:
     if isinstance(val, bool) or val is None:
-        return default
+        return None
     try:
         f = float(val)
-        return f if math.isfinite(f) else default
+        return f if math.isfinite(f) else None
     except (TypeError, ValueError):
-        return default
+        return None
+
+
+def _measurement(*values: Any, digits: int = 2) -> float | None:
+    for value in values:
+        parsed = _opt_float(value)
+        if parsed is not None:
+            return round(parsed, digits)
+    return None
+
+
+def _as_float(val: Any, default: float = 0.0) -> float:
+    parsed = _opt_float(val)
+    return default if parsed is None else parsed
 
 
 def _load_font(size: int, bold: bool = False) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
@@ -97,7 +110,7 @@ def _detect_replay_kind(spec: Mapping[str, Any], report: Mapping[str, Any]) -> s
 def _build_mechanism_replay(
     spec: Mapping[str, Any],
     report: Mapping[str, Any],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], dict[str, Any], str]:
     gates = report.get("gates") or {}
     g1 = (gates.get("compat_mating_tolerance") or {}).get("metrics") or {}
     g2 = (gates.get("kinematics_viscosity_friction") or {}).get("metrics") or {}
@@ -114,25 +127,22 @@ def _build_mechanism_replay(
     max_retract = _as_float(spec.get("max_anti_drip_retract_mm"), 1.5)
     min_sf = _as_float(spec.get("min_flexure_fatigue_sf_50k"), 1.5)
 
-    peak_trig_n = _as_float(g2.get("peak_trigger_force_5c_aged_n"), 0.0)
-    peak_stroke = _as_float(
-        aged.get("peak_stroke_mm") if aged else mj.get("peak_stroke_mm"),
-        _as_float(g2.get("metered_stroke_mm"), 0.0),
-    )
-    peak_deg = _as_float(aged.get("peak_trigger_deg") if aged else 20.0, 20.0)
-    retract_aged = _as_float(
-        aged.get("measured_retract_mm") if aged else mj.get("measured_retract_mm"),
-        _as_float(g2.get("anti_drip_retract_mm"), 0.0),
-    )
+    trigger = _opt_float(g2.get("peak_trigger_force_5c_aged_n"))
+    stroke = aged.get("peak_stroke_mm", mj.get("peak_stroke_mm", g2.get("metered_stroke_mm")))
+    retract = aged.get("measured_retract_mm", mj.get("measured_retract_mm", g2.get("anti_drip_retract_mm")))
+    peak_trig_n = _as_float(trigger)
+    peak_stroke = _as_float(stroke)
+    peak_deg = _as_float(aged.get("peak_trigger_deg"), 20.0)
+    retract_aged = _as_float(retract)
     retract_lubed = _as_float(
         lubed.get("measured_retract_mm") if lubed else retract_aged,
         retract_aged,
     )
     flex_force = _as_float(
-        aged.get("flexure_return_force_n") if aged else g3.get("aged_flexure_return_force_n"),
-        0.0,
+        aged.get("flexure_return_force_n"),
+        _as_float(g3.get("flexure_aged_tip_force_n", g3.get("aged_flexure_return_force_n"))),
     )
-    flex_sf = _as_float(g3.get("flexure_fatigue_sf_50k"), 0.0)
+    flex_sf_opt = _opt_float(g3.get("flexure_sf_fatigue_50k", g3.get("flexure_fatigue_sf_50k")))
     pinch_gap = _as_float(g1.get("min_trigger_pinch_gap_mm"), 28.0)
 
     callouts: list[dict[str, Any]] = []
@@ -147,7 +157,7 @@ def _build_mechanism_replay(
             "detail": f"5 C aged trigger squeeze requires {peak_trig_n:.1f} N (limit <= {max_trig_limit:.1f} N).",
             "t_norm": 0.48,
         })
-    else:
+    elif trigger is not None:
         callouts.append({
             "id": "cold_force_ok",
             "severity": "pass",
@@ -159,7 +169,7 @@ def _build_mechanism_replay(
             "t_norm": 0.48,
         })
 
-    if not (min_stroke <= peak_stroke <= max_stroke):
+    if _opt_float(stroke) is not None and not (min_stroke <= peak_stroke <= max_stroke):
         callouts.append({
             "id": "stroke_out_of_band",
             "severity": "fail",
@@ -167,11 +177,13 @@ def _build_mechanism_replay(
             "title": "Metered Rod Stroke Out of Band",
             "measured_str": f"{peak_stroke:.2f} mm",
             "limit_str": f"{min_stroke:.1f}-{max_stroke:.1f} mm",
-            "detail": f"Live MuJoCo rod advance reached {peak_stroke:.2f} mm (required {min_stroke:.1f}-{max_stroke:.1f} mm).",
+            "detail": f"Reported rod advance reached {peak_stroke:.2f} mm (required {min_stroke:.1f}-{max_stroke:.1f} mm).",
             "t_norm": 0.62,
         })
 
-    if not (min_retract <= retract_aged <= max_retract) or not (min_retract <= retract_lubed <= max_retract):
+    if _opt_float(retract) is not None and not (
+        min_retract <= retract_aged <= max_retract and min_retract <= retract_lubed <= max_retract
+    ):
         worst_ret = retract_aged if abs(retract_aged - 1.15) >= abs(retract_lubed - 1.15) else retract_lubed
         kind = "Over-Retracts" if worst_ret > max_retract else "Under-Retracts"
         callouts.append({
@@ -187,7 +199,7 @@ def _build_mechanism_replay(
             ),
             "t_norm": 0.88,
         })
-    else:
+    elif _opt_float(retract) is not None:
         callouts.append({
             "id": "anti_drip_retract_ok",
             "severity": "pass",
@@ -199,15 +211,15 @@ def _build_mechanism_replay(
             "t_norm": 0.88,
         })
 
-    if flex_sf > 0 and flex_sf < min_sf:
+    if flex_sf_opt is not None and flex_sf_opt < min_sf:
         callouts.append({
             "id": "flexure_fatigue_fail",
             "severity": "fail",
             "gate": "flexure_fatigue_structural",
             "title": "Flexure 50k Fatigue SF Too Low",
-            "measured_str": f"{flex_sf:.2f}x",
+            "measured_str": f"{flex_sf_opt:.2f}x",
             "limit_str": f">= {min_sf:.1f}x",
-            "detail": f"50,000-cycle flexure safety factor {flex_sf:.2f}x fell below {min_sf:.1f}x.",
+            "detail": f"50,000-cycle flexure safety factor {flex_sf_opt:.2f}x fell below {min_sf:.1f}x.",
             "t_norm": 0.72,
         })
 
@@ -300,21 +312,21 @@ def _build_mechanism_replay(
     }
     fingerprint = {
         "bushing_material": g2.get("bushing_material") or "—",
-        "mechanical_advantage": round(_as_float(g2.get("geometry_derived_mechanical_advantage"), 0.0), 2),
-        "peak_trigger_force_5c_n": round(peak_trig_n, 2),
-        "peak_stroke_mm": round(peak_stroke, 2),
-        "measured_retract_mm": round(retract_aged, 2),
-        "flexure_fatigue_sf_50k": round(flex_sf, 2),
-        "total_mass_g": round(_as_float(g4.get("total_mass_g"), 0.0), 1),
-        "total_cost_usd": round(_as_float(g4.get("total_cost_usd"), 0.0), 2),
+        "mechanical_advantage": _measurement(g2.get("geometry_derived_mechanical_advantage")),
+        "peak_trigger_force_5c_n": _measurement(trigger),
+        "peak_stroke_mm": _measurement(stroke),
+        "measured_retract_mm": _measurement(retract),
+        "flexure_fatigue_sf_50k": _measurement(flex_sf_opt),
+        "total_mass_g": _measurement(g4.get("total_mass_g"), digits=1),
+        "total_cost_usd": _measurement(g4.get("total_bom_usd"), g4.get("total_cost_usd")),
     }
-    return timeline, callouts, limits, fingerprint
+    return timeline, callouts, limits, fingerprint, "reconstructed_schematic"
 
 
 def _build_uav_replay(
     spec: Mapping[str, Any],
     report: Mapping[str, Any],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], dict[str, Any], str]:
     gates = report.get("gates") or {}
     g_flight = (gates.get("flight_mission_energy") or {}).get("metrics") or {}
     g_geom = (gates.get("geometry_cots_cg") or {}).get("metrics") or {}
@@ -413,7 +425,12 @@ def _build_uav_replay(
         })
 
     timeline: list[dict[str, Any]] = []
-    if isinstance(raw_traj, list) and len(raw_traj) >= 8:
+    channels = ("x_km", "distance_km", "altitude_m", "battery_soc_pct", "groundspeed_ms", "power_w")
+    recorded = isinstance(raw_traj, list) and len(raw_traj) >= 8 and all(
+        isinstance(point, Mapping) and all(_opt_float(point.get(k)) is not None for k in channels)
+        for point in raw_traj
+    )
+    if recorded:
         for idx, pt in enumerate(raw_traj):
             t = _as_float(pt.get("t_norm"), idx / max(1, len(raw_traj) - 1))
             active_c = None
@@ -502,12 +519,13 @@ def _build_uav_replay(
         "motor_id": g_drop.get("motor_id") or "—",
         "prop_id": g_drop.get("prop_id") or "—",
         "battery_id": g_drop.get("battery_id") or "—",
-        "takeoff_mass_g": round(_as_float(g_geom.get("takeoff_mass_g"), 0.0), 1),
-        "rth_battery_remaining_pct": round(final_soc, 1),
-        "safety_factor": round(wing_sf, 2),
-        "total_cost_usd": round(_as_float(g_drop.get("total_cost_usd"), 0.0), 2),
+        "takeoff_mass_g": _measurement(g_geom.get("takeoff_mass_g"), digits=1),
+        "rth_battery_remaining_pct": _measurement(g_flight.get("rth_battery_remaining_pct"), digits=1),
+        "safety_factor": _measurement(g_fea.get("safety_factor")),
+        "total_cost_usd": _measurement(g_drop.get("total_cost_usd"), digits=2),
     }
-    return timeline, callouts, limits, fingerprint
+    timeline_mode = "solver_trajectory" if recorded else "reconstructed_schematic"
+    return timeline, callouts, limits, fingerprint, timeline_mode
 
 
 def _build_enclosure_replay(
@@ -597,12 +615,12 @@ def _build_enclosure_replay(
     }
     fingerprint = {
         "material": hm.get("material") or "—",
-        "shell_mass_g": round(_as_float(hm.get("shell_mass_g"), 0.0), 1),
-        "total_mass_g": round(_as_float(hm.get("total_mass_g"), 0.0), 1),
-        "total_cost_usd": round(_as_float(hm.get("total_cost_usd"), 0.0), 2),
-        "safety_factor": round(_as_float(hm.get("safety_factor"), 0.0), 2),
-        "drag_coeff": round(_as_float(hm.get("drag_coeff"), 0.0), 2) if hm.get("drag_coeff") is not None else None,
-        "intake_velocity_ms": round(_as_float(hm.get("intake_velocity_ms"), 0.0), 2) if hm.get("intake_velocity_ms") is not None else None,
+        "shell_mass_g": _measurement(hm.get("shell_mass_g"), digits=1),
+        "total_mass_g": _measurement(hm.get("total_mass_g"), digits=1),
+        "total_cost_usd": _measurement(hm.get("total_cost_usd"), digits=2),
+        "safety_factor": _measurement(hm.get("safety_factor"), digits=2),
+        "drag_coeff": _measurement(hm.get("drag_coeff"), digits=2),
+        "intake_velocity_ms": _measurement(hm.get("intake_velocity_ms"), digits=2),
     }
     return timeline, callouts, limits, fingerprint
 
@@ -613,21 +631,23 @@ def build_visual_replay_packet(
     *,
     entrant_id: str | None = None,
     model_id: str | None = None,
+    gate_summary_only: bool = False,
 ) -> dict[str, Any]:
     """Build a canonical ``makerbench-visual-replay-v1`` packet from spec + report."""
-    kind = _detect_replay_kind(challenge_spec, report)
+    kind = "gate_summary" if gate_summary_only else _detect_replay_kind(challenge_spec, report)
     if kind == "mechanism_cycle":
-        timeline, callouts, limits, fingerprint = _build_mechanism_replay(challenge_spec, report)
+        timeline, callouts, limits, fingerprint, timeline_mode = _build_mechanism_replay(challenge_spec, report)
     elif kind == "uav_mission_profile":
-        timeline, callouts, limits, fingerprint = _build_uav_replay(challenge_spec, report)
+        timeline, callouts, limits, fingerprint, timeline_mode = _build_uav_replay(challenge_spec, report)
     else:
         timeline, callouts, limits, fingerprint = _build_enclosure_replay(challenge_spec, report)
+        timeline_mode = "reconstructed_schematic"
 
     verdict = str(report.get("verdict") or "FAIL")
     score = round(_as_float(report.get("mission_score"), 0.0), 2)
-    pareto = round(_as_float(report.get("pareto_efficiency_score"), 0.0), 2)
+    pareto = _measurement(report.get("pareto_efficiency_score"))
     fail_callouts = [c for c in callouts if c.get("severity") == "fail"]
-    first_fail_t = _as_float(fail_callouts[0].get("t_norm"), 0.85) if fail_callouts else None
+    first_fail_t = min((c["t_norm"] for c in fail_callouts), default=None)
 
     return {
         "schema_version": VISUAL_REPLAY_SCHEMA,
@@ -640,6 +660,8 @@ def build_visual_replay_packet(
         "mission_score": score,
         "pareto_efficiency_score": pareto,
         "replay_kind": kind,
+        "timeline_mode": timeline_mode,
+        "callout_timing": "illustrative",
         "first_failure_t_norm": first_fail_t,
         "limits": limits,
         "design_fingerprint": fingerprint,
@@ -715,7 +737,7 @@ def _render_frame(
 
     if kind == "mechanism_cycle":
         # Left: animated metering dispenser schematic (housing, trigger lever, pawl, push rod, anti-drip flexure)
-        draw.text((lx0 + 12, ly0 + 10), "3-STAGE MUJOCO MECHANISM REPLAY", fill=_ACCENT, font=f_small)
+        draw.text((lx0 + 12, ly0 + 10), "ILLUSTRATIVE CYCLE FROM REFEREE METRICS", fill=_ACCENT, font=f_small)
         stroke = _as_float(ch.get("rod_stroke_mm"), 0.0)
         retract = _as_float(ch.get("retract_mm"), 0.0)
         trig_deg = _as_float(ch.get("trigger_deg"), 0.0)
@@ -777,7 +799,7 @@ def _render_frame(
         )
 
     elif kind == "uav_mission_profile":
-        draw.text((lx0 + 12, ly0 + 10), "4-LEG HEADWIND MEDICAL DELIVERY MAP", fill=_ACCENT, font=f_small)
+        draw.text((lx0 + 12, ly0 + 10), "SOLVER FLIGHT TRAJECTORY" if packet.get("timeline_mode") == "solver_trajectory" else "ILLUSTRATIVE FLIGHT SCHEMATIC", fill=_ACCENT, font=f_small)
         out_km = max(1.0, _as_float(limits.get("outbound_distance_km"), 8.0))
         max_alt = max(50.0, _as_float(limits.get("cruise_altitude_m"), 120.0) * 1.35)
         hw = _as_float(limits.get("headwind_ms"), 9.0)
@@ -833,7 +855,7 @@ def _render_frame(
 
     else:
         # Multi-physics enclosure 4-gate visual sweep
-        draw.text((lx0 + 12, ly0 + 10), "DETERMINISTIC REFEREE GATE AUDIT", fill=_ACCENT, font=f_small)
+        draw.text((lx0 + 12, ly0 + 10), "ILLUSTRATIVE REFEREE GATE TIMELINE", fill=_ACCENT, font=f_small)
         gate_list = limits.get("gates") or []
         gy = ly0 + 38
         row_h = max(46, int((ly1 - ly0 - 52) / max(1, len(gate_list))))
@@ -871,7 +893,7 @@ def _render_frame(
             draw.text((rx0 + 165, fy), str(v), fill=_TEXT, font=f_bold)
             fy += 20
 
-    # Bottom callout banner (highlights exact failure or milestone)
+    # Bottom callout banner (illustrative placement of reported outcomes)
     by0 = height - 60
     callouts = packet.get("summary_callouts") or []
     banner_callout = None
@@ -886,7 +908,7 @@ def _render_frame(
     b_bg = _RED_DARK if b_col == _RED else _GREEN_DARK
     draw.rounded_rectangle([16, by0, width - 16, height - 12], radius=8, fill=b_bg, outline=b_col, width=1)
     if banner_callout:
-        head_txt = f"[{str(banner_callout.get('severity', '')).upper()}] {banner_callout.get('title')}  ({banner_callout.get('measured_str')} vs {banner_callout.get('limit_str')})"
+        head_txt = f"Illustrative callout  [{str(banner_callout.get('severity', '')).upper()}] {banner_callout.get('title')}  ({banner_callout.get('measured_str')} vs {banner_callout.get('limit_str')})"
         draw.text((28, by0 + 6), head_txt[:96], fill=_TEXT, font=f_bold)
         draw.text((28, by0 + 25), str(banner_callout.get("detail") or "")[:112], fill=_TEXT, font=f_small)
     else:

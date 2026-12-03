@@ -932,7 +932,9 @@ def test_publish_challenge_report_excludes_stl_and_records_prompt_sha256(tmp_pat
     rep_dir = tmp_path / "run"
     rep_dir.mkdir()
     (rep_dir / "preview.stl").write_text("solid x\nendsolid x\n", encoding="utf-8")
-    (rep_dir / "kicad_pcb.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    from PIL import Image
+
+    Image.new("RGB", (4, 4)).save(rep_dir / "kicad_pcb.png")
     rep_json = rep_dir / "referee_report.json"
     rep_json.write_text(
         json.dumps({

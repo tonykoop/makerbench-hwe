@@ -204,7 +204,13 @@
 
       ctx.fillStyle = "#38bdf8";
       ctx.font = "700 10px system-ui, sans-serif";
-      ctx.fillText("3-STAGE MUJOCO MECHANISM REPLAY", pad + 10, bodyY + 16);
+      ctx.fillText(
+        packet.timeline_mode === "solver_trajectory"
+          ? "3-STAGE MUJOCO SOLVER TRACE"
+          : "ILLUSTRATIVE SCHEMATIC (FROM REFEREE METRICS)",
+        pad + 10,
+        bodyY + 16
+      );
 
       // Housing
       var hx = pad + 24, hy = bodyY + 34, hw = leftW - 48, hh = Math.min(82, bodyH * 0.4);
@@ -285,7 +291,13 @@
 
       ctx.fillStyle = "#38bdf8";
       ctx.font = "700 10px system-ui, sans-serif";
-      ctx.fillText("4-LEG HEADWIND MEDICAL DELIVERY", pad + 10, bodyY + 16);
+      ctx.fillText(
+        packet.timeline_mode === "solver_trajectory"
+          ? "4-LEG SOLVER FLIGHT TRAJECTORY"
+          : "4-LEG ILLUSTRATIVE FLIGHT SCHEMATIC",
+        pad + 10,
+        bodyY + 16
+      );
 
       var mx = pad + 16, my = bodyY + 28, mw = leftW - 32, mh = bodyH - 64;
       ctx.fillStyle = "#0d1728";
@@ -347,7 +359,7 @@
     } else {
       ctx.fillStyle = "#38bdf8";
       ctx.font = "700 10px system-ui, sans-serif";
-      ctx.fillText("DETERMINISTIC REFEREE GATE AUDIT", pad + 10, bodyY + 16);
+      ctx.fillText("ILLUSTRATIVE REFEREE GATE TIMELINE", pad + 10, bodyY + 16);
 
       var gates = limits.gates || [];
       var activeG = Math.round(num(ch.active_gate_idx, 0));
@@ -419,7 +431,7 @@
     ctx.fillStyle = "#f8fafc";
     ctx.font = "700 11px system-ui, sans-serif";
     if (banner) {
-      ctx.fillText("[" + String(banner.severity || "").toUpperCase() + "] " + banner.title + " (" + banner.measured_str + " vs " + banner.limit_str + ")", pad + 10, by + 14);
+      ctx.fillText("Illustrative callout  [" + String(banner.severity || "").toUpperCase() + "] " + banner.title + " (" + banner.measured_str + " vs " + banner.limit_str + ")", pad + 10, by + 14);
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "10px system-ui, sans-serif";
       ctx.fillText(String(banner.detail || "").slice(0, 110), pad + 10, by + 28);
@@ -458,7 +470,7 @@
     var toolbar = el("div", { class: "ch-replay-toolbar" });
     var playBtn = el("button", { type: "button", class: "ch-3d-btn", text: "Pause" });
     var speedBtn = el("button", { type: "button", class: "ch-3d-btn", text: "1×" });
-    var failBtn = el("button", { type: "button", class: "ch-3d-btn ch-3d-btn--danger", text: "Jump to Failure", hidden: "hidden" });
+    var failBtn = el("button", { type: "button", class: "ch-3d-btn ch-3d-btn--danger", text: "Jump to Illustrative Failure Callout", hidden: "hidden" });
     var scrubber = el("input", { type: "range", min: "0", max: "1000", value: "0", class: "ch-replay-scrubber", "aria-label": "Replay timeline" });
     var modeWrap = el("div", { class: "ch-replay-modes" });
     var stage = el("div", { class: "ch-replay-stage" });
@@ -550,6 +562,7 @@
           chips.appendChild(el("button", {
             type: "button",
             class: cls,
+            title: "Jump to illustrative callout",
             text: (c.severity === "fail" ? "✕ " : "✓ ") + c.title + " (" + c.measured_str + ")",
             onClick: function () {
               state.playing = false;
@@ -617,7 +630,7 @@
     var head = el("div", { class: "ch-compare-head" }, [
       el("div", {}, [
         el("h3", { text: "Side-by-Side Model Replay & Failure Diff", style: "margin:0;" }),
-        el("p", { class: "muted-note", text: "Synchronized playback comparing design decisions, live physics traces, and exact failure points.", style: "margin:0.2rem 0 0;" })
+        el("p", { class: "muted-note", text: "Synchronized replay comparing design parameters, Referee gate measurements, and illustrative failure callouts (recorded solver trajectories when available).", style: "margin:0.2rem 0 0;" })
       ])
     ]);
 
@@ -632,7 +645,7 @@
     selB.value = rightDefault.entrant_id;
 
     var playBtn = el("button", { type: "button", class: "ch-3d-btn", text: "Pause" });
-    var failBtn = el("button", { type: "button", class: "ch-3d-btn ch-3d-btn--danger", text: "Jump to Failure" });
+    var failBtn = el("button", { type: "button", class: "ch-3d-btn ch-3d-btn--danger", text: "Jump to Illustrative Failure Callout" });
     var scrubber = el("input", { type: "range", min: "0", max: "1000", value: "0", class: "ch-replay-scrubber", "aria-label": "Synchronized replay scrubber" });
 
     var bar = el("div", { class: "ch-replay-toolbar" }, [
@@ -688,6 +701,7 @@
         if (state.disposed) return;
         state.leftPkt = pair[0];
         state.rightPkt = pair[1];
+        failBtn.disabled = pair.every(function (pkt) { return pkt.first_failure_t_norm == null; });
         renderDiffTable();
         drawPacketOnCanvas(canvasA, state.leftPkt, state.t);
         drawPacketOnCanvas(canvasB, state.rightPkt, state.t);
@@ -717,7 +731,8 @@
     failBtn.addEventListener("click", function () {
       var ft = (state.rightPkt && state.rightPkt.first_failure_t_norm != null)
         ? state.rightPkt.first_failure_t_norm
-        : (state.leftPkt && state.leftPkt.first_failure_t_norm != null ? state.leftPkt.first_failure_t_norm : 0.88);
+        : (state.leftPkt && state.leftPkt.first_failure_t_norm != null ? state.leftPkt.first_failure_t_norm : null);
+      if (ft == null) return;
       state.playing = false;
       playBtn.textContent = "Play";
       state.t = Number(ft);

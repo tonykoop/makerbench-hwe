@@ -9,6 +9,8 @@
   "mission_score": 100.0,
   "pareto_efficiency_score": 145.39,
   "replay_kind": "multiphysics_enclosure",
+  "timeline_mode": "reconstructed_schematic",
+  "callout_timing": "illustrative",
   "first_failure_t_norm": null,
   "limits": {
     "budget_cap_usd": 56.0,

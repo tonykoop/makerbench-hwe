@@ -100,7 +100,7 @@
         val5: function (m) { return fmt(m.peak_trigger_force_5c_n, "N", 1); },
         val6: function (m) { return fmt(m.measured_retract_mm, "mm", 2); },
         tabs: [
-          { id: "replay", label: "Animated MuJoCo Replay", isReplay: true },
+          { id: "replay", label: "Illustrative Mechanism Replay", isReplay: true },
           { id: "motion_sequence_png", label: "MuJoCo Motion Sequence" },
           { id: "overview_png", label: "14-Part Mechanism Views" }
         ],
