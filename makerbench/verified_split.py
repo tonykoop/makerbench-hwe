@@ -158,7 +158,8 @@ def derive_aggregate_verdict(verdicts: Sequence[str]) -> str:
     return "INCOMPLETE"
 
 
-def _normalize_gates_for_attestation(raw_gates: Any) -> dict[str, Any]:
+def attested_gate_summaries(raw_gates: Any) -> dict[str, Any]:
+    """Return the gate fields covered by the report HMAC, in canonical order."""
     if not isinstance(raw_gates, Mapping):
         return {}
     return {
@@ -250,7 +251,7 @@ def compute_verification_attestation(
             "pareto_efficiency_score": _optional_float(pareto_efficiency_score),
             "prompt_sha256": str(prompt_sha256) if prompt_sha256 else None,
             "headline_metrics": dict(headline_metrics) if isinstance(headline_metrics, Mapping) else {},
-            "gates": _normalize_gates_for_attestation(gates),
+            "gates": attested_gate_summaries(gates),
             "failures": [str(f) for f in (failures or ())],
             "artifact_sha256s": (
                 {str(k): str(v) for k, v in sorted(artifact_sha256s.items())}

@@ -637,7 +637,9 @@ def test_negative_wrong_typed_fields_and_swapped_png_artifacts_rejected(tmp_path
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     png_path = run_dir / "proof.png"
-    png_path.write_bytes(b"\x89PNG\r\n\x1a\nORIGINAL_PROOF_BYTES")
+    from PIL import Image
+
+    Image.new("RGB", (4, 4)).save(png_path)
 
     signed = sign_referee_report(
         {
