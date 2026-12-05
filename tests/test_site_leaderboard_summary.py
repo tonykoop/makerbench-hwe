@@ -92,11 +92,13 @@ def test_hero_matches_leaderboard_rank_one(source):
     first_row = re.search(r'<tr class="lb-primary">(.*?)</tr>', board, re.S)[1]
     assert '<td data-label="Rank" class="lb-rank">1</td>' in first_row
     assert builder.plain_display_model(leader) in first_row
-    assert hero['label'] == '#1 on the leaderboard'
+    assert hero['label'] == 'top score among default entries'
     assert hero['display'] == f"{leader['tracks']['blind']['overall_mean']:.2f}/4"
     assert hero['detail'] == (
         f"{builder.display_model(leader)} · "
         f"{leader['tracks']['blind']['n_families_scored']}/{len(payload['task_families'])} families"
+        f" · one default variant per model, min {builder.OVERALL_RANKING_MIN_FAMILIES}"
+        " families · not an official ranking"
     )
     assert payload == original
     if source == 'fixture':
@@ -166,7 +168,7 @@ def test_summary_rank_details_and_responsiveness(javascript, width):
             hero = page.locator('#hero-stats .stat').first
             assert hero.locator('.stat-val').inner_text() == '3.50/4'
             assert hero.locator('.stat-detail').inner_text().startswith('beta [high] · 4/')
-            assert '#1 on the leaderboard' in hero.inner_text()
+            assert 'top score among default entries' in hero.inner_text()
             assert "alpha-high" in primary.nth(1).inner_text()
             assert "alpha-high-low-score" not in primary.nth(1).inner_text()
             assert primary.locator(".lb-rank").all_text_contents() == ["1", "2"]

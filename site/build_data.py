@@ -158,6 +158,38 @@ def reporting_tier_for_row(verification_status: str | None, harness_class: str |
     return "self_reported"
 
 
+VERIFIED_SUITE_MANIFEST = (
+    Path(__file__).resolve().parent.parent / "suites" / "makerbench_verified_v1.json"
+)
+
+
+def build_verified_suite_summary(manifest_path: Path | None = None) -> dict | None:
+    """Public summary of the Verified suite manifest for the leaderboard page.
+
+    Read from the manifest so the "official results pending" panel can never
+    state a stale version or scope. Returns None when the manifest is absent.
+    """
+    path = manifest_path or VERIFIED_SUITE_MANIFEST
+    if not path.is_file():
+        return None
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "suite_id": manifest.get("suite_id"),
+        "suite_version": manifest.get("suite_version"),
+        "status": manifest.get("status"),
+        "n_core_tasks": len(manifest.get("core_dfm_tasks") or []),
+        "n_mission_challenges": len(manifest.get("mission_challenges") or []),
+        "manifest_url": (
+            "https://github.com/tonykoop/makerbench-hwe/blob/main/"
+            "suites/makerbench_verified_v1.json"
+        ),
+        "protocol_url": (
+            "https://github.com/tonykoop/makerbench-hwe/blob/main/"
+            "docs/EVAL_HARNESS_AND_VERIFIED_SPLIT.md"
+        ),
+    }
+
+
 def build_leaderboard_tiers(models_out: list[dict]) -> dict:
     """Partition leaderboard rows into strictly separated verified vs self_reported tiers (#1185)."""
     verified_entries: list[dict] = []
@@ -2368,7 +2400,7 @@ def build_payload(
     add_share_metadata(models_out)
 
     headline = make_headline(models_out, families)
-    hero_stats = build_hero_stats(models_out, families)
+    hero_stats = build_hero_stats(models_out, families, scan["data_updated"])
     saturation = build_saturation_profile(models_out, families, cells)
     track_explainer = build_track_explainer(models_out, blender_rows=scan.get("blender_rows", 0))
     delta_dossier = build_delta_dossier(results_dir)
@@ -2405,6 +2437,7 @@ def build_payload(
         "track_explainer": track_explainer,
         "models": models_out,
         "leaderboard_tiers": build_leaderboard_tiers(models_out),
+        "verified_suite": build_verified_suite_summary(),
         "overall_ranking_min_families": OVERALL_RANKING_MIN_FAMILIES,
         "headline": headline,
         "hero_stats": hero_stats,
@@ -2967,7 +3000,9 @@ def make_headline(models: list[dict], families: list[dict]) -> str:
     )
 
 
-def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
+def build_hero_stats(
+    models: list[dict], families: list[dict], data_updated: str | None = None
+) -> dict:
     """Headline numbers for the hero stat strip, derived from the blind track.
 
     Fully data-driven so the front page can never drift from ``results/``: every
@@ -2987,7 +3022,9 @@ def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
     top = ranked[0][0] if ranked else None
     top_mean = top["tracks"]["blind"]["overall_mean"] if top else None
 
-    # Hardest tier (Level 4 / DFM) pass rate across every graded blind run.
+    # Hardest tier (Level 4 / DFM) pass rate across every graded blind run of a
+    # competitor row. Reference rows (control / human baseline) are excluded via
+    # ``non_control``, and the label says "competitor" so it matches the count.
     # Infra-errored cells are never counted as failures — they're excluded.
     l4 = 0
     graded = 0
@@ -3008,7 +3045,14 @@ def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
     lift = (sum(gaps) / len(gaps)) if gaps else None
 
     stats: list[dict] = []
-    top_score_label = "#1 on the leaderboard"
+    # Scoped on purpose: this is the public self-reported snapshot, where rows
+    # cover different family subsets — not the held-out Verified ranking. The
+    # figure is the best *default leaderboard entry* (select_leaderboard_entries:
+    # one widest-coverage variant per model, at or above the coverage minimum),
+    # so a narrower or non-default variant can score higher; the label and
+    # detail state both selection rules.
+    top_score_label = "top score among default entries"
+    snapshot = (data_updated or "")[:10]
     if top_mean is not None:
         stats.append(
             {
@@ -3019,6 +3063,8 @@ def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
                 "detail": (
                     f"{display_model(top)} · "
                     f"{top['tracks']['blind'].get('n_families_scored', 0)}/{n_families} families"
+                    f" · one default variant per model, min {OVERALL_RANKING_MIN_FAMILIES}"
+                    " families · not an official ranking"
                 ),
             }
         )
@@ -3038,7 +3084,7 @@ def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
             "value": n_models,
             "display": str(n_models),
             "label": "models benchmarked",
-            "detail": "on the blind track",
+            "detail": "with blind-track scores",
         }
     )
     stats.append(
@@ -3056,7 +3102,10 @@ def build_hero_stats(models: list[dict], families: list[dict]) -> dict:
             "value": _round(dfm_rate, 4) if dfm_rate is not None else None,
             "display": f"{dfm_rate * 100:.0f}%" if dfm_rate is not None else "—",
             "label": "hardest-tier pass",
-            "detail": "Level 4 (DFM), blind runs",
+            "detail": (
+                "Level 4 (DFM) · graded competitor blind runs"
+                + (f" · {snapshot} snapshot" if snapshot else "")
+            ),
         }
     )
     if lift is not None:
@@ -4451,6 +4500,9 @@ def build_findings(blog_dir: Path, gallery_path: Path) -> dict | None:
             "stat": raw.get("stat"),
             "headline": headline,
             "detail": raw.get("detail", ""),
+            # Date + cohort the finding was measured on, so a card can never be
+            # read as a claim about the current board.
+            "scope": raw.get("scope", ""),
             "post": post,
             "href": "blog/" + post + (("#" + anchor) if anchor else ""),
         }
@@ -4733,7 +4785,7 @@ def _prerender_tracks_html(payload: dict) -> str:
         )
         row_count = t.get("row_count") or 0
         rows = (
-            f'<span class="track-rows">{row_count} row{"" if row_count == 1 else "s"}</span>'
+            f'<span class="track-rows">{row_count} model row{"" if row_count == 1 else "s"}</span>'
             if live and row_count
             else ""
         )
@@ -4784,11 +4836,26 @@ def _prerender_freshness_html(payload: dict) -> str:
         parts.append(f"results as of {_esc(updated[:10])}")
     models = payload.get("models") or []
     if models:
-        parts.append(f"{len(models)} model rows")
+        parts.append(_freshness_rows_label(models))
     arena_runs = (payload.get("arena") or {}).get("runs") or []
     if arena_runs:
         parts.append(f"{len(arena_runs)} arena rounds")
     return " · ".join(parts)
+
+
+def _freshness_rows_label(models: list[dict]) -> str:
+    """Row counter that says what it counts (mirrors renderFreshness() in app.js).
+
+    Competitor model rows and reference rows (deterministic control / human
+    baseline) are named separately so the figure can be reconciled with the
+    track card's model-row count and the hero's blind-scored model count.
+    """
+    n_ref = sum(1 for m in models if is_reference_row(m))
+    n_models = len(models) - n_ref
+    label = f"{n_models} model row{'' if n_models == 1 else 's'}"
+    if n_ref:
+        label += f" + {n_ref} reference row{'' if n_ref == 1 else 's'}"
+    return label
 
 
 def _static_table(headers: list[str], rows: list[list[object]]) -> str:
@@ -4874,7 +4941,9 @@ def _prerender_sections(payload: dict, supplemental: dict | None = None) -> dict
     blocks["findings"] = "".join(
         f'<a class="task finding-card" href="{_esc(f.get("href", "#"))}">'
         f'<h3>{_esc(f.get("headline", ""))}</h3>'
-        '<p>Published write-up. See the dated article for its study scope and evidence.</p></a>'
+        f'<p>{_esc(f.get("detail", ""))}</p>'
+        + (f'<p class="finding-scope">{_esc(f["scope"])}</p>' if f.get("scope") else "")
+        + "</a>"
         for f in findings
     ) or '<p class="muted-note">No finding articles published yet.</p>'
     landscape = (supplemental.get("landscape") or {}).get("entries") or []

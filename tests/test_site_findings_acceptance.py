@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -59,7 +60,14 @@ def test_issue_172_committed_findings_cover_headlines_and_resolve_posts():
         assert finding["href"].startswith("blog/")
         assert (SITE / finding["href"].split("#", 1)[0]).is_file()
 
-    assert "0%" in by_key["hardest-tier-zero"]["headline"]
+    # The source post reports a bimodal split (64% Level 4, 32% Level 1, zero at
+    # Level 2), not a 0% hardest-tier pass rate: the card must say what it says.
+    bimodal = by_key["hardest-tier-zero"]
+    assert "bimodal" in bimodal["headline"].lower()
+    assert "0%" not in bimodal["headline"]
+    assert "154 of 239" in bimodal["detail"]
+    for finding in findings:
+        assert re.search(r"20\d\d-\d\d-\d\d", finding["scope"]), finding["key"]
     assert "welded" in by_key["welded-assembly"]["headline"].lower()
     assert "BOM" in by_key["bom-omission"]["headline"]
     assert "Perception" in by_key["perception-lift"]["headline"]

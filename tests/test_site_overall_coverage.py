@@ -21,7 +21,7 @@ def test_sparse_sample_cannot_take_hero_or_static_rank_one():
     hero = builder.build_hero_stats(models, [{"id": str(i)} for i in range(49)])
     top = next(s for s in hero["stats"] if s["key"] == "top_score")
     assert top["value"] == 3.5
-    assert top["label"] == "#1 on the leaderboard"
+    assert top["label"] == "top score among default entries"
     assert "broad-result" in top["detail"]
     table = builder._prerender_leaderboard_html({"models": models})
     assert "broad-result" in table
@@ -66,4 +66,7 @@ def test_hero_selects_highest_qualifying_score_independent_of_input_order():
     ]
     top = builder.build_hero_stats(models, [{"id": str(i)} for i in range(49)])['stats'][0]
     assert top['value'] == 3.5
-    assert top['detail'] == f'winner · {minimum}/49 families'
+    assert top['detail'] == (
+        f'winner · {minimum}/49 families · one default variant per model, '
+        f'min {minimum} families · not an official ranking'
+    )

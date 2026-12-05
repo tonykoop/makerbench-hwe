@@ -84,7 +84,7 @@ def test_issue_176_front_page_exposes_full_ecosystem_information_architecture():
         "run-library.html",
         "domains.html",
         "blog/",
-        "#landscape",
+        "landscape.html",
         "#get-started",
     } <= page.links
     assert "Can a model reason about hardware design?" in page.headings
