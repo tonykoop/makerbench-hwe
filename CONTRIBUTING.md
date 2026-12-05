@@ -138,6 +138,9 @@ review looks like, and it is written for engineers who are new to this codebase.
 Contributors build public, parameter-derived families. Held-out seeds and private
 oracles stay with maintainers.
 
+To add a mission challenge (`challenges/<id>/`, graded by the Referee with
+solvers), follow [`docs/CONTRIBUTING_MISSIONS.md`](docs/CONTRIBUTING_MISSIONS.md).
+
 ## Naming conventions
 
 Keep provider, product, and tool names consistent in public-facing prose (README,
