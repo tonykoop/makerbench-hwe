@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check published HTML links and fragments locally, without network requests."""
+import json
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -22,8 +23,24 @@ class Links(HTMLParser):
                 self.links.append(href)
 
 
+def _challenge_fragments(site):
+    """Mission ids that challenge.html resolves from its hash at load time.
+
+    The challenge portal selects a mission from ``#<challenge_id>`` in JS, so
+    those fragments have no matching element id in the static HTML. They are
+    valid only when the id is published in data/challenges.json.
+    """
+    data = site / 'data' / 'challenges.json'
+    if not data.is_file():
+        return set()
+    payload = json.loads(data.read_text(encoding='utf-8'))
+    return {c.get('challenge_id') for c in payload.get('challenges', []) if c.get('challenge_id')}
+
+
 def check_links(site):
     site = site.resolve()
+    challenge_page = (site / 'challenge.html').resolve()
+    challenge_ids = _challenge_fragments(site)
     pages = {p.resolve(): Links(p.read_text(encoding='utf-8')) for p in site.rglob('*.html')}
     errors = []
     for source, parsed in pages.items():
@@ -46,6 +63,8 @@ def check_links(site):
             if not target.is_relative_to(site) or not target.is_file():
                 errors.append(f'{source.relative_to(site)}: missing file {href}')
             elif url.fragment and target in pages and unquote(url.fragment) not in pages[target].ids:
+                if target == challenge_page and unquote(url.fragment) in challenge_ids:
+                    continue
                 errors.append(f'{source.relative_to(site)}: missing fragment {href}')
     return sorted(set(errors))
 

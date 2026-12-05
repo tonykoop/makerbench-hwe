@@ -840,6 +840,7 @@ table.dt td.seedlist { font-variant-numeric: tabular-nums; color: var(--text-sof
 .finding-card { overflow: hidden; }
 .finding-card .gallery-img { margin-bottom: 12px; }
 .finding-stat { color: var(--accent); border-color: var(--accent); }
+.finding-scope { margin-top: 8px; font-size: .78rem; color: var(--muted, #777); }
 
 /* ---- responsive ---- */
 @media (max-width: 980px) {

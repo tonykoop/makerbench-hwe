@@ -633,11 +633,30 @@
     });
     if (!models.length) {
       if (TIER === "verified") {
+        var vs = DATA.verified_suite || {};
+        var vsStatus = vs.status === "release_candidate" ? "release candidate"
+          : String(vs.status || "").replace(/_/g, " ");
+        var vsTitle = "MakerBench Verified" + (vs.suite_version ? " " + vs.suite_version : "") +
+          (vsStatus ? " · " + vsStatus : "") + " · official results pending";
+        var vsScope = (vs.n_core_tasks && vs.n_mission_challenges)
+          ? " The suite is " + vs.n_core_tasks + " Core tasks and " + vs.n_mission_challenges +
+            " Mission Challenges, combined into one 0–100 composite."
+          : "";
+        var vsLinks = "";
+        if (vs.manifest_url) {
+          vsLinks += ' Read the <a href="' + escapeHTML(vs.manifest_url) + '" rel="noopener">suite manifest</a>';
+          vsLinks += vs.protocol_url
+            ? ' and the <a href="' + escapeHTML(vs.protocol_url) + '" rel="noopener">held-out protocol</a>.'
+            : ".";
+        }
         container.innerHTML = '<div class="empty empty-tier-panel">' +
-          '<h4>No Referee-verified held-out core rows published on the ' + escapeHTML(TRACK) + ' track yet</h4>' +
-          '<p>Verified held-out results are cryptographically attested offline and are never blended with public-split self-reported runs. ' +
-          'Switch to <strong>Self-Reported (Public)</strong> to browse community runs, or inspect the dedicated Verified Tier on ' +
-          '<a href="challenge.html">Multi-Physics Challenges</a>.</p>' +
+          '<h4>' + escapeHTML(vsTitle) + '</h4>' +
+          '<p>No held-out, Referee-verified rows have been published on the ' + escapeHTML(TRACK) + ' track yet.' +
+          escapeHTML(vsScope) + ' When official runs land, every row here will use the same frozen task set, ' +
+          'held-out maintainer seeds and attested Referee container, and will never be blended with ' +
+          'public-split self-reported runs.' + vsLinks + '</p>' +
+          '<p>Until then, <strong>Self-Reported (Public)</strong> shows public experiments: rows cover different ' +
+          'family subsets and are not an official ranking.</p>' +
           '<div class="empty-tier-actions">' +
           '<button type="button" class="btn btn-primary" data-switch-tier="self_reported">View Self-Reported (Public) (' + trackModels.length + ')</button>' +
           '<a class="btn btn-ghost" href="challenge.html">Open Multi-Physics Challenges →</a>' +
@@ -1876,7 +1895,7 @@
       var badge = '<span class="track-badge ' + (live ? "is-live" : "is-upcoming") +
         '">' + (live ? "live" : "upcoming") + "</span>";
       var rows = (live && t.row_count)
-        ? '<span class="track-rows">' + t.row_count + " row" +
+        ? '<span class="track-rows">' + t.row_count + " model row" +
           (t.row_count === 1 ? "" : "s") + "</span>"
         : "";
       var highlights = (t.highlights || []).map(function (h) {
@@ -2250,6 +2269,7 @@
       '<div class="top"><div><h3>' + escapeHTML(f.headline) + "</h3></div>" +
       stat + "</div>" +
       "<p>" + escapeHTML(f.detail || "") + "</p>" +
+      (f.scope ? '<p class="finding-scope">' + escapeHTML(f.scope) + "</p>" : "") +
       '<div class="tracks"><span class="chip">read the writeup &rarr;</span></div></a>';
   }
 
@@ -2418,7 +2438,17 @@
     var parts = [];
     if (data.benchmark_version) parts.push("benchmark v" + data.benchmark_version);
     if (data.data_updated) parts.push("results as of " + String(data.data_updated).slice(0, 10));
-    if (data.models && data.models.length) parts.push(data.models.length + " model rows");
+    if (data.models && data.models.length) {
+      // Say what is counted: competitor rows vs reference rows (control / human
+      // baseline). Mirrors _freshness_rows_label() in site/build_data.py.
+      var nRef = data.models.filter(function (m) {
+        return m.is_control || m.is_human_baseline;
+      }).length;
+      var nModels = data.models.length - nRef;
+      var rowsLabel = nModels + " model row" + (nModels === 1 ? "" : "s");
+      if (nRef) rowsLabel += " + " + nRef + " reference row" + (nRef === 1 ? "" : "s");
+      parts.push(rowsLabel);
+    }
     if (data.arena && data.arena.runs && data.arena.runs.length) {
       parts.push(data.arena.runs.length + " arena rounds");
     }
