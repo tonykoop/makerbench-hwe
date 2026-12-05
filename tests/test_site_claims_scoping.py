@@ -99,18 +99,23 @@ def test_hero_stats_are_scoped_to_the_public_snapshot():
             models, [{"id": "a"}, {"id": "b"}], "2026-09-30T12:00:00Z"
         )["stats"]
     }
-    assert "leaderboard" not in stats["top_score"]["label"]
-    assert "public-experiment" in stats["top_score"]["label"]
+    # The hero is the best default entry, not the best row: say so, and state
+    # the coverage minimum that gates it.
+    assert stats["top_score"]["label"] == "top score among default entries"
+    minimum = build_data.OVERALL_RANKING_MIN_FAMILIES
+    assert f"one default variant per model, min {minimum} families" in stats["top_score"]["detail"]
     assert stats["top_score"]["detail"].endswith("not an official ranking")
     assert "blind-track scores" in stats["models"]["detail"]
     dfm = stats["dfm_pass_rate"]["detail"]
-    assert "all graded blind runs" in dfm
+    assert "graded competitor blind runs" in dfm
+    assert "all graded" not in dfm
     assert "2026-09-30 snapshot" in dfm
 
     # The committed homepage carries the same scoping.
     strip = _prerendered(_index(), "hero-stats")
     assert "not an official ranking" in strip
-    assert re.search(r"all graded blind runs · 20\d\d-\d\d-\d\d snapshot", strip)
+    assert re.search(r"graded competitor blind runs · 20\d\d-\d\d-\d\d snapshot", strip)
+    assert "top score among default entries" in strip
 
 
 def test_row_counters_say_what_they_count():
@@ -194,3 +199,46 @@ def test_link_checker_accepts_published_mission_fragments_only(tmp_path):
     )
     errors = checker.check_links(tmp_path)
     assert errors == ["index.html: missing fragment challenge.html#no_such_mission"]
+
+
+def test_hardest_tier_rate_counts_competitor_runs_only():
+    """The 'competitor' label must match the calculation: reference rows are out."""
+
+    def row(name, l4, l1, **flags):
+        return {
+            "identifier": name,
+            **flags,
+            "tracks": {
+                "blind": {
+                    "overall_mean": 3.0,
+                    "n_families_scored": 4,
+                    "level_histogram": {"1": l1, "4": l4, "infra": 5},
+                }
+            },
+        }
+
+    models = [row("competitor", 1, 3), row("control", 4, 0, is_control=True)]
+    stats = {
+        s["key"]: s
+        for s in build_data.build_hero_stats(models, [{"id": "a"}], "2026-09-30T00:00:00Z")["stats"]
+    }
+    # 1 of 4 competitor runs; the control's 4/4 and infra cells are not counted.
+    assert stats["dfm_pass_rate"]["value"] == 0.25
+
+
+def test_hero_top_score_can_be_beaten_by_a_non_default_variant():
+    """Documents why the label says 'default entries': the selection rule picks
+    the widest-coverage variant per model, not the highest-scoring row."""
+    payload = json.loads((SITE / "data" / "leaderboard.json").read_text())
+    hero = next(s for s in payload["hero_stats"]["stats"] if s["key"] == "top_score")
+    minimum = payload["overall_ranking_min_families"]
+    best_any = max(
+        m["tracks"]["blind"]["overall_mean"]
+        for m in payload["models"]
+        if not build_data.is_reference_row(m)
+        and (m["tracks"].get("blind") or {}).get("overall_mean") is not None
+        and m["tracks"]["blind"].get("n_families_scored", 0) >= minimum
+    )
+    if best_any > hero["value"]:
+        assert "default" in hero["label"]
+        assert "default variant per model" in hero["detail"]

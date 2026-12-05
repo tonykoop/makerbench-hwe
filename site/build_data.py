@@ -3022,7 +3022,9 @@ def build_hero_stats(
     top = ranked[0][0] if ranked else None
     top_mean = top["tracks"]["blind"]["overall_mean"] if top else None
 
-    # Hardest tier (Level 4 / DFM) pass rate across every graded blind run.
+    # Hardest tier (Level 4 / DFM) pass rate across every graded blind run of a
+    # competitor row. Reference rows (control / human baseline) are excluded via
+    # ``non_control``, and the label says "competitor" so it matches the count.
     # Infra-errored cells are never counted as failures — they're excluded.
     l4 = 0
     graded = 0
@@ -3044,8 +3046,12 @@ def build_hero_stats(
 
     stats: list[dict] = []
     # Scoped on purpose: this is the public self-reported snapshot, where rows
-    # cover different family subsets — not the held-out Verified ranking.
-    top_score_label = "top public-experiment score"
+    # cover different family subsets — not the held-out Verified ranking. The
+    # figure is the best *default leaderboard entry* (select_leaderboard_entries:
+    # one widest-coverage variant per model, at or above the coverage minimum),
+    # so a narrower or non-default variant can score higher; the label and
+    # detail state both selection rules.
+    top_score_label = "top score among default entries"
     snapshot = (data_updated or "")[:10]
     if top_mean is not None:
         stats.append(
@@ -3057,7 +3063,8 @@ def build_hero_stats(
                 "detail": (
                     f"{display_model(top)} · "
                     f"{top['tracks']['blind'].get('n_families_scored', 0)}/{n_families} families"
-                    " · not an official ranking"
+                    f" · one default variant per model, min {OVERALL_RANKING_MIN_FAMILIES}"
+                    " families · not an official ranking"
                 ),
             }
         )
@@ -3096,7 +3103,7 @@ def build_hero_stats(
             "display": f"{dfm_rate * 100:.0f}%" if dfm_rate is not None else "—",
             "label": "hardest-tier pass",
             "detail": (
-                "Level 4 (DFM) · all graded blind runs"
+                "Level 4 (DFM) · graded competitor blind runs"
                 + (f" · {snapshot} snapshot" if snapshot else "")
             ),
         }
