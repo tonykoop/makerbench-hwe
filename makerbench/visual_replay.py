@@ -909,12 +909,32 @@ def _render_frame(
     draw.rounded_rectangle([16, by0, width - 16, height - 12], radius=8, fill=b_bg, outline=b_col, width=1)
     if banner_callout:
         head_txt = f"Illustrative callout  [{str(banner_callout.get('severity', '')).upper()}] {banner_callout.get('title')}  ({banner_callout.get('measured_str')} vs {banner_callout.get('limit_str')})"
-        draw.text((28, by0 + 6), head_txt[:96], fill=_TEXT, font=f_bold)
-        draw.text((28, by0 + 25), str(banner_callout.get("detail") or "")[:112], fill=_TEXT, font=f_small)
+        banner_px = width - 56
+        draw.text((28, by0 + 6), _fit_text(draw, head_txt, f_bold, banner_px), fill=_TEXT, font=f_bold)
+        draw.text((28, by0 + 25), _fit_text(draw, str(banner_callout.get("detail") or ""), f_small, banner_px),
+                  fill=_TEXT, font=f_small)
     else:
         draw.text((28, by0 + 16), f"Verdict: {verdict} · Mission Score: {score:.1f}/100", fill=_TEXT, font=f_bold)
 
     return img
+
+
+def _fit_text(draw: ImageDraw.ImageDraw, text: str, font: Any, max_px: float) -> str:
+    """Return ``text`` if it fits ``max_px``, else the longest prefix that fits plus "...".
+
+    The banner used to be cut at a fixed character count, which dropped the
+    measured/limit values mid-word with no sign that anything was missing.
+    """
+    if draw.textlength(text, font=font) <= max_px:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if draw.textlength(text[:mid].rstrip() + "...", font=font) <= max_px:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "..."
 
 
 def _draw_series_plot(
