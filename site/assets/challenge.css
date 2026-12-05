@@ -379,3 +379,39 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Inspector title row with the "Copy link" permalink button. */
+.ch-inspector-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.ch-inspector-title h3 { margin: 0; }
+
+/* Missions that are live in the suite but have no published runs yet. */
+.ch-empty-state {
+  margin: 0;
+  padding: 1.1rem 1rem;
+  border: 1px dashed var(--border, #cbd5e1);
+  border-radius: 10px;
+  color: var(--text-faint, #64748b);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* Empty-table messages stay readable when the table scrolls sideways on a phone. */
+table.lb tr.ch-empty-row td {
+  text-align: left;
+  white-space: normal;
+}
+
+table.lb tr.ch-empty-row td > span {
+  display: inline-block;
+  position: sticky;
+  left: 0.75rem;
+  max-width: min(100%, calc(100vw - 4.5rem));
+}
