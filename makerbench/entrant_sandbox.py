@@ -310,11 +310,37 @@ def agy_profile(bin_: str = "agy", *, host_home: Optional[Path] = None) -> Sandb
     )
 
 
+def claude_profile(bin_: str = "claude", *, host_home: Optional[Path] = None) -> SandboxProfile:
+    """``claude -p`` profile: binary ro, only the OAuth credentials file bound ro.
+
+    The user's ``~/.claude`` (settings, CLAUDE.md, memory, projects, plugins)
+    and ``~/.claude.json`` are never mounted; Claude Code writes fresh state
+    into the scratch home, which is deleted after the call.
+    """
+
+    found = shutil.which(bin_) or (bin_ if Path(bin_).is_file() else None)
+    if found is None:
+        raise SandboxUnavailable(f"claude binary '{bin_}' not found on PATH")
+    exe = Path(found).resolve()
+    home = Path(host_home) if host_home is not None else Path.home()
+    credentials = _require_file(home / ".claude" / ".credentials.json", "claude credentials")
+    mount = f"{SANDBOX_CLI_ROOT}/claude"
+    return SandboxProfile(
+        name="claude",
+        argv0=f"{mount}/claude",
+        ro_binds=((exe.as_posix(), f"{mount}/claude"),),
+        home_files=((credentials.as_posix(), ".claude/.credentials.json"),),
+        home_dirs=(".claude",),
+    )
+
+
 def profile_for_provider(provider: str, bin_: str) -> SandboxProfile:
     if provider == "codex":
         return codex_profile(bin_)
     if provider == "agy":
         return agy_profile(bin_)
+    if provider == "claude":
+        return claude_profile(bin_)
     raise SandboxUnavailable(f"no sandbox profile for provider '{provider}'")
 
 
@@ -342,6 +368,8 @@ def build_command(
     workspace: Path,
     scratch: Path,
     lang: str = "C.UTF-8",
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[Mapping[str, str]] = None,
 ) -> SandboxedCommand:
     """Build the bwrap argv (and host env) wrapping ``argv`` for one trial.
 
@@ -404,6 +432,10 @@ def build_command(
     if Path("/etc/ssl/certs").is_dir():
         env["SSL_CERT_DIR"] = "/etc/ssl/certs"
     env.update(dict(profile.env))
+    env.update(dict(extra_env or {}))
+    # Caller-supplied bwrap options (e.g. ``--unshare-net`` plus a control-dir
+    # bind for the mission-competition egress allow-list, see entrant_confinement).
+    cmd += list(extra_args)
     cmd.append("--clearenv")
     for key in sorted(env):
         cmd += ["--setenv", key, env[key]]
@@ -422,12 +454,16 @@ def sandboxed(
     *,
     workspace: Path,
     scratch_parent: Optional[str] = None,
+    extra_args: Sequence[str] = (),
+    extra_env: Optional[Mapping[str, str]] = None,
 ) -> Iterator[SandboxedCommand]:
     """Yield a wrapped command with a fresh scratch home; delete it afterwards."""
 
     scratch = Path(tempfile.mkdtemp(prefix=f"makerbench-entrant-{profile.name}-", dir=scratch_parent))
     try:
-        yield build_command(profile, argv, workspace=workspace, scratch=scratch)
+        yield build_command(
+            profile, argv, workspace=workspace, scratch=scratch, extra_args=extra_args, extra_env=extra_env
+        )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
