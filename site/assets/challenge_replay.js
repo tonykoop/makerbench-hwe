@@ -49,6 +49,19 @@
     return Number.isFinite(n) ? n : (d || 0);
   }
 
+  /* Fit canvas text to a pixel width, marking any cut with an ellipsis. */
+  function fitText(ctx, text, maxPx) {
+    text = String(text == null ? "" : text);
+    if (ctx.measureText(text).width <= maxPx) return text;
+    var lo = 0, hi = text.length;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      if (ctx.measureText(text.slice(0, mid).trimEnd() + "…").width <= maxPx) lo = mid;
+      else hi = mid - 1;
+    }
+    return text.slice(0, lo).trimEnd() + "…";
+  }
+
   function sampleTimeline(packet, tNorm) {
     var tl = packet.timeline || [];
     if (!tl.length) return { idx: 0, frame: { t_norm: 0, phase: "Idle", channels: {} } };
@@ -431,10 +444,11 @@
     ctx.fillStyle = "#f8fafc";
     ctx.font = "700 11px system-ui, sans-serif";
     if (banner) {
-      ctx.fillText("Illustrative callout  [" + String(banner.severity || "").toUpperCase() + "] " + banner.title + " (" + banner.measured_str + " vs " + banner.limit_str + ")", pad + 10, by + 14);
+      var bannerPx = cssW - pad * 2 - 20;
+      ctx.fillText(fitText(ctx, "Illustrative callout  [" + String(banner.severity || "").toUpperCase() + "] " + banner.title + " (" + banner.measured_str + " vs " + banner.limit_str + ")", bannerPx), pad + 10, by + 14);
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "10px system-ui, sans-serif";
-      ctx.fillText(String(banner.detail || "").slice(0, 110), pad + 10, by + 28);
+      ctx.fillText(fitText(ctx, banner.detail || "", bannerPx), pad + 10, by + 28);
     } else {
       ctx.fillText("Verdict: " + verdict + " · Mission Score: " + score.toFixed(1) + "/100", pad + 10, by + 21);
     }
