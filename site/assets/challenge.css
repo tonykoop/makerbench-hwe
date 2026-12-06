@@ -215,6 +215,20 @@
   background: rgba(14, 165, 233, 0.11);
 }
 
+/* Run-conditions note on a leaderboard row or inspector head (unequal entrant conditions). */
+.ch-conditions-note {
+  display: block;
+  margin: 0.35rem 0 0;
+  padding: 0.3rem 0.5rem;
+  max-width: 34rem;
+  border-left: 3px solid #d29922;
+  background: rgba(210, 153, 34, 0.12);
+  color: inherit;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
 .ch-3d-host {
   width: 100%;
   display: flex;

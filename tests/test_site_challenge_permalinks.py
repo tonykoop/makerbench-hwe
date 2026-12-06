@@ -134,10 +134,16 @@ def test_run_less_cards_are_exactly_what_the_publisher_generates():
     """Cards with no runs come from challenge.json through the publisher, never by hand."""
     from scripts.publish_challenge_report import _challenge_card_fields
 
-    run_less = {cid: c for cid, c in _cards().items() if not c["entries"] and not c.get("verified_entries")}
-    assert {"rf_antenna_keepout_enclosure", "sheet_metal_flat_pattern_enclosure",
-            "wall_mount_gateway_strain_relief"} <= set(run_less)
-    for cid, card in run_less.items():
+    # These three cards were first published without runs (#1251) and now carry rows. Stripped
+    # of their rows they must still be exactly what the publisher generates from the spec.
+    generated = {"rf_antenna_keepout_enclosure", "sheet_metal_flat_pattern_enclosure",
+                 "wall_mount_gateway_strain_relief"}
+    cards = _cards()
+    assert generated <= set(cards)
+    run_less = {cid for cid, c in cards.items() if not c["entries"] and not c.get("verified_entries")}
+    for cid in sorted(generated | run_less):
+        card = {**cards[cid], "entries": [], "verified_entries": [],
+                "tiers": {"verified": [], "self_reported": []}}
         spec = json.loads((REPO_ROOT / "challenges" / cid / "challenge.json").read_text(encoding="utf-8"))
         expected = {**_challenge_card_fields(spec), "entries": [], "verified_entries": [],
                     "tiers": {"verified": [], "self_reported": []}}
@@ -164,7 +170,10 @@ def test_sync_suite_is_a_no_op_on_the_committed_site_and_restores_a_dropped_card
     dropped = payload["challenges"].pop()
     target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     assert sync_suite_cards(MANIFEST, site_dir=site) == [dropped["challenge_id"]]
-    assert target.read_bytes() == CHALLENGES_JSON.read_bytes()
+    # The card comes back without runs: sync restores the mission card, never published rows.
+    restored = _payload()
+    restored["challenges"][-1].update(entries=[], verified_entries=[], tiers={"verified": [], "self_reported": []})
+    assert json.loads(target.read_text(encoding="utf-8")) == restored
 
 
 def test_card_only_publish_adds_no_runs_and_keeps_published_rows(tmp_path):
@@ -492,6 +501,10 @@ def served_site(tmp_path_factory):
     twin = json.loads(json.dumps(next(e for e in solar["entries"] if e["entrant_id"] == "claude-code")))
     twin.update(reporting_tier="verified", verification_attestation_sha256="0" * 64, model_id="fixture-verified-twin")
     solar["verified_entries"] = [twin]
+    # Every live mission has published runs now, so the empty state is exercised on a
+    # run-less copy of a real, publisher-generated card.
+    rf = next(c for c in payload["challenges"] if c["challenge_id"] == "rf_antenna_keepout_enclosure")
+    rf.update(entries=[], verified_entries=[], tiers={"verified": [], "self_reported": []})
     markup = '<img src=x onerror="window.__xss=1">'
     payload["challenges"].append({
         "challenge_id": "zz_markup_probe", "title": markup + " probe", "subtitle": markup, "domain": markup,
