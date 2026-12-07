@@ -520,7 +520,8 @@
       el("div", {}, [
         el("strong", { text: entry.entrant_id + " " }),
         verdictPill(entry.verdict),
-        el("span", { class: "muted-note", text: "  ·  " + (entry.model_id || "") })
+        el("span", { class: "muted-note", text: "  ·  " + (entry.model_id || "") }),
+        entry.run_conditions_note ? el("p", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null
       ]),
       el("div", { class: "ch-tabs", role: "tablist" }, tabs.map(function (t) {
         var hasAsset = Boolean(resolveAsset(t));
@@ -755,7 +756,8 @@
         el("td", {}, [
           el("strong", { text: entry.entrant_id }),
           el("br"),
-          el("span", { class: "muted-note", text: entry.model_id || "" })
+          el("span", { class: "muted-note", text: entry.model_id || "" }),
+          entry.run_conditions_note ? el("span", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null
         ]),
         el("td", {}, [verdictPill(entry.verdict)]),
         el("td", { text: fmt(entry.mission_score, "", 1) }),
