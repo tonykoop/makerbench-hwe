@@ -23,7 +23,7 @@ def load(name, path):
 
 nav = load('shared_site_navigation', SITE / 'navigation.py')
 drift = load('navigation_drift', SITE / 'check_data_drift.py')
-PRIMARY = ('Leaderboard', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About')
+PRIMARY = ('Leaderboard', 'Run', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About')
 
 
 def test_every_published_page_has_the_shared_prerendered_header():
