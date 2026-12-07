@@ -1832,7 +1832,9 @@ def test_site_emits_data_driven_roadmap_and_status(tmp_path):
 def test_site_citation_parses_real_cff():
     """The citation block reflects the repo's actual CITATION.cff metadata."""
     citation = build_data.build_citation(build_data.parse_citation_cff(ROOT / "CITATION.cff"))
-    assert citation["version"] == "0.1.0"
+    # The citation names the package release it describes.
+    package = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]
+    assert citation["version"] == package
     assert citation["license"] == "Apache-2.0"
     assert citation["year"] == "2026"
     assert citation["authors"] == ["Koop, Tony"]
@@ -1840,7 +1842,7 @@ def test_site_citation_parses_real_cff():
     assert "MakerBench" in citation["title"]
     assert "@software{makerbench_hwe" in citation["bibtex"]
     assert "Koop, Tony" in citation["apa"]
-    assert "(Version 0.1.0)" in citation["apa"]
+    assert f"(Version {package})" in citation["apa"]
     assert citation["abstract"].startswith("MakerBench is an agentic benchmark")
 
 
