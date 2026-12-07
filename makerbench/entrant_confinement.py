@@ -370,13 +370,14 @@ sys.exit(subprocess.run(cfg["argv"], stdin=subprocess.DEVNULL, env=env).returnco
 # --------------------------------------------------------------------------- #
 
 
-def count_tool_events(provider: str, stdout: str) -> Optional[int]:
-    """Number of tool calls the CLI reports for this run, or None if it cannot be told.
+def tool_events_by_kind(provider: str, stdout: str) -> Optional[dict[str, int]]:
+    """Tool calls the CLI reports for this run, by kind, or None if it cannot be told.
 
-    * ``claude -p --output-format json``: agent turns beyond the first, plus
-      server-side tool requests (web search / fetch) from the usage block.
-    * ``codex exec --json``: every started or completed item that is not an
-      agent message, a reasoning item or an error notice.
+    * ``claude -p --output-format json``: agent turns beyond the first (``agent_turns``),
+      plus server-side tool requests (web search / fetch) from the usage block.
+    * ``codex exec --json``: every started or completed item that is not an agent
+      message, a reasoning item or an error notice, keyed by item type
+      (``command_execution``, ``web_search``, ``mcp_tool_call``, ...).
     * ``agy --print``: plain text, no machine-readable trace: unknown.
     """
     if provider == "claude":
@@ -386,13 +387,18 @@ def count_tool_events(provider: str, stdout: str) -> Optional[int]:
             return None
         if not isinstance(payload, dict) or not isinstance(payload.get("num_turns"), int):
             return None
+        kinds: dict[str, int] = {}
+        if payload["num_turns"] > 1:
+            kinds["agent_turns"] = payload["num_turns"] - 1
         server = (payload.get("usage") or {}).get("server_tool_use") or {}
-        extra = sum(int(v) for v in server.values() if isinstance(v, (int, float)) and not isinstance(v, bool))
-        return max(0, payload["num_turns"] - 1) + extra
+        for key, value in server.items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+                kinds[str(key)] = int(value)
+        return kinds
     if provider == "codex":
         seen_event = False
-        tool_ids: set[str] = set()
-        anonymous = 0
+        seen_ids: set[str] = set()
+        kinds = {}
         for raw in (stdout or "").splitlines():
             raw = raw.strip()
             if not raw:
@@ -407,14 +413,23 @@ def count_tool_events(provider: str, stdout: str) -> Optional[int]:
             if event.get("type") not in ("item.started", "item.completed"):
                 continue
             item = event.get("item") or {}
-            if item.get("type") in _CODEX_NON_TOOL_ITEMS:
+            kind = str(item.get("type") or "unknown")
+            if kind in _CODEX_NON_TOOL_ITEMS:
                 continue
-            if item.get("id"):
-                tool_ids.add(str(item["id"]))
-            else:
-                anonymous += 1
-        return (len(tool_ids) + anonymous) if seen_event else None
+            item_id = item.get("id")
+            if item_id:
+                if str(item_id) in seen_ids:
+                    continue  # started + completed are one call
+                seen_ids.add(str(item_id))
+            kinds[kind] = kinds.get(kind, 0) + 1
+        return kinds if seen_event else None
     return None
+
+
+def count_tool_events(provider: str, stdout: str) -> Optional[int]:
+    """Total tool calls the CLI reports for this run, or None if it cannot be told."""
+    kinds = tool_events_by_kind(provider, stdout)
+    return None if kinds is None else sum(kinds.values())
 
 
 # --------------------------------------------------------------------------- #
@@ -462,12 +477,14 @@ def _evaluate(
         net_ok = probe.get("direct_network_blocked") is True
         if not net_ok:
             reasons.append("a direct network connection succeeded from inside the sandbox")
-    tools = count_tool_events(provider, stdout)
+    tool_kinds = tool_events_by_kind(provider, stdout)
+    tools = None if tool_kinds is None else sum(tool_kinds.values())
     tools_ok = tools == 0
     if tools is None:
         reasons.append(f"the {provider} CLI output gives no tool-call trace, so tool use cannot be ruled out")
     elif tools:
-        reasons.append(f"the CLI reported {tools} tool call(s); other entrants run with tools off")
+        listed = ", ".join(f"{kind} x{n}" for kind, n in sorted(tool_kinds.items()))
+        reasons.append(f"the CLI reported {tools} tool call(s) ({listed}); other entrants run with tools off")
     return {
         "schema": RECORD_SCHEMA,
         "mode": CONFINEMENT_MODE,
@@ -477,6 +494,7 @@ def _evaluate(
         "network_verified": net_ok,
         "tools_verified_off": tools_ok,
         "tool_calls_observed": tools,
+        "tool_calls_by_kind": tool_kinds,
         "verified": bool(fs_ok and net_ok and tools_ok),
         "reasons": reasons,
         "probe": probe,
@@ -605,6 +623,7 @@ def summarize(record: Optional[dict[str, Any]]) -> dict[str, Any]:
         "network_verified",
         "tools_verified_off",
         "tool_calls_observed",
+        "tool_calls_by_kind",
         "verified",
         "reasons",
     )
@@ -626,5 +645,6 @@ __all__ = [
     "host_allowed",
     "run_confined",
     "summarize",
+    "tool_events_by_kind",
     "unverified_record",
 ]
