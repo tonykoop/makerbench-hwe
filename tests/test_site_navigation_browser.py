@@ -10,7 +10,7 @@ import pytest
 
 playwright = pytest.importorskip('playwright.sync_api')
 ROOT = Path(__file__).resolve().parents[1]
-PRIMARY = ['Leaderboard', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About']
+PRIMARY = ['Leaderboard', 'Run', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About']
 
 
 @pytest.fixture(scope='module')

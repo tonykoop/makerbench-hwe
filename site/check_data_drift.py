@@ -229,7 +229,7 @@ def compare_prerendered_index(committed_site: Path, generated_site: Path) -> Dri
     return DriftReport(changed=(), missing=(), extra=())
 
 
-REQUIRED_DETAIL_PAGES = ("matchups.html", "landscape.html", "tasks.html", "arena.html", "charts.html", "leaderboard.html")
+REQUIRED_DETAIL_PAGES = ("matchups.html", "landscape.html", "tasks.html", "arena.html", "charts.html", "leaderboard.html", "run.html")
 
 
 def compare_static_pages(committed_site: Path, generated_site: Path) -> DriftReport:

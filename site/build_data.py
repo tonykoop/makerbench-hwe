@@ -5538,6 +5538,203 @@ def homepage_first_screen_blocks(payload: dict, challenges: dict | None = None) 
     }
 
 
+# ---------------------------------------------------------------------------
+# Evaluator guide (site/run.html, S4). Every version, count, image name and
+# status on that page is rendered here from the suite manifest, pyproject.toml,
+# CITATION.cff and challenges.json, so the page cannot drift from the data.
+# ---------------------------------------------------------------------------
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT = REPO_ROOT / "pyproject.toml"
+CITATION_CFF = REPO_ROOT / "CITATION.cff"
+
+
+def read_pyproject_facts(path: Path | None = None) -> dict:
+    """Package name, version and requires-python from the [project] table (stdlib only)."""
+    path = path or PYPROJECT
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    project = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.S | re.M)
+    body = project[1] if project else ""
+    facts = {}
+    for key in ("name", "version", "requires-python"):
+        m = re.search(rf'^{re.escape(key)}\s*=\s*"([^"]*)"', body, re.M)
+        if m:
+            facts[key] = m[1]
+    return facts
+
+
+def read_citation_cff(path: Path | None = None) -> dict | None:
+    """The handful of CITATION.cff fields the cite block uses; None when the file is absent."""
+    path = path or CITATION_CFF
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+
+    def field(key: str) -> str:
+        m = re.search(rf'^{re.escape(key)}:\s*"?(.*?)"?\s*$', text, re.M)
+        return m[1] if m else ""
+
+    authors = []
+    for family, given in re.findall(
+        r"-\s*family-names:\s*\"?([^\"\n]+?)\"?\s*\n\s*given-names:\s*\"?([^\"\n]+?)\"?\s*$", text, re.M
+    ):
+        authors.append({"family": family.strip(), "given": given.strip()})
+    return {
+        "title": field("title"),
+        "version": field("version"),
+        "date_released": field("date-released"),
+        "url": field("repository-code") or field("url"),
+        "license": field("license"),
+        "authors": authors,
+    }
+
+
+def _run_bibtex(cff: dict) -> str:
+    authors = " and ".join(f'{a["family"]}, {a["given"]}' for a in cff.get("authors") or [])
+    key = (cff["authors"][0]["family"].lower() if cff.get("authors") else "makerbench") + "_makerbench_hwe"
+    year = (cff.get("date_released") or "")[:4]
+    lines = [f"@software{{{key},"]
+    for name, value in (("author", authors), ("title", cff.get("title")), ("version", cff.get("version")),
+                        ("year", year), ("url", cff.get("url"))):
+        if value:
+            lines.append(f"  {name:<7} = {{{value}}},")
+    lines[-1] = lines[-1].rstrip(",")
+    return "\n".join(lines + ["}"])
+
+
+def _run_facts_html(manifest: dict, pyproject: dict) -> str:
+    status = str(manifest.get("status") or "unknown").replace("_", " ")
+    return (
+        f'<dl class="run-facts">'
+        f'<div><dt>Suite</dt><dd><code>{_esc(manifest.get("suite_id", ""))}</code> '
+        f'v{_esc(manifest.get("suite_version", ""))} · <span class="run-status">{_esc(status)}</span></dd></div>'
+        f'<div><dt>Scope</dt><dd>{len(manifest.get("core_dfm_tasks") or [])} core tasks + '
+        f'{len(manifest.get("mission_challenges") or [])} mission challenges</dd></div>'
+        f'<div><dt>Package</dt><dd><code>{_esc(pyproject.get("name", ""))}</code> '
+        f'{_esc(pyproject.get("version", ""))} · Python {_esc(pyproject.get("requires-python", ""))}</dd></div>'
+        f'<div><dt>Referee image</dt><dd>{_run_image_status(manifest)}</dd></div>'
+        f'</dl>'
+    )
+
+
+def _run_image_status(manifest: dict) -> str:
+    ref = manifest.get("referee_container") or {}
+    digest = ref.get("pinned_digest")
+    if digest:
+        return f'pinned: <code>{_esc(ref.get("image", ""))}</code> at <code>{_esc(digest)}</code>'
+    return f'<code>{_esc(ref.get("image", ""))}</code>, <strong>no pinned digest</strong>'
+
+
+def _run_core_tasks_html(manifest: dict) -> str:
+    items = "".join(f"<li><code>{_esc(t.get('id', ''))}</code></li>" for t in manifest.get("core_dfm_tasks") or [])
+    return f'<ul class="run-task-list">{items}</ul>'
+
+
+def _run_missions_html(manifest: dict) -> str:
+    items = "".join(f"<li><code>{_esc(m.get('id', ''))}</code></li>"
+                    for m in manifest.get("mission_challenges") or [] if m.get("status") == "live")
+    return f'<ul class="run-task-list">{items}</ul>'
+
+
+def _run_seeds_text(manifest: dict) -> str:
+    policy = manifest.get("seed_policy") or {}
+    seeds = ", ".join(str(s) for s in policy.get("public_dev_seeds") or [])
+    return (f'Public seeds <code>{_esc(seeds)}</code>; at least {_esc(policy.get("min_seeds_per_task", "?"))} '
+            f'seeds per task for a headline (non-exploratory) number.')
+
+
+def _run_not_final_html(manifest: dict, n_verified: int, fm: dict) -> str:
+    ref = manifest.get("referee_container") or {}
+    status = str(manifest.get("status") or "unknown").replace("_", " ")
+    items = [
+        f'<li><strong>Suite status: {_esc(status)}</strong> (v{_esc(manifest.get("suite_version", ""))}). '
+        f'A release candidate can still change before it is frozen.</li>'
+    ]
+    if ref.get("pinned_digest"):
+        items.append(
+            f'<li><strong>Referee image pinned</strong>: <code>{_esc(ref.get("image", ""))}</code> at '
+            f'<code>{_esc(ref["pinned_digest"])}</code>. Set <code>IMAGE</code> to that reference.</li>')
+    else:
+        freeze = (" The manifest requires a pinned digest before the suite can freeze."
+                  if ref.get("freeze_requires_pinned_digest") else "")
+        items.append(
+            f'<li><strong>Referee image not pinned</strong>: the manifest names '
+            f'<code>{_esc(ref.get("image", ""))}</code> with <code>pinned_digest: null</code>, and there is '
+            f'no tagged release yet. A later, owner-approved step tags a release and pins the digest; until then '
+            f'this guide builds the image locally from <code>docker/referee/Dockerfile</code>, and swapping in the '
+            f'tag or digest is a one-line change to <code>IMAGE=</code>.{freeze}</li>')
+    budget = manifest.get("budget_targets") or {}
+    if budget.get("status") and budget.get("status") != "measured":
+        items.append(
+            f'<li><strong>Cost and time targets are unmeasured</strong> (<code>{_esc(budget["status"])}</code>): '
+            f'≤ {_esc(_fmt_score(budget.get("max_wall_clock_hours_per_model")))} h and '
+            f'≤ ${_esc(_fmt_score(budget.get("max_estimated_api_cost_usd_per_model")))} per model are targets, not measurements.</li>')
+    if n_verified:
+        items.append(f'<li>{n_verified} official (held-out, verified) row{"s" if n_verified != 1 else ""} published.</li>')
+    else:
+        items.append('<li><strong>No official results yet</strong>: no held-out, verified rows are published.</li>')
+    seeds = fm.get("seeds") or []
+    if fm.get("missions"):
+        seed_txt = ", ".join(str(s) for s in seeds)
+        items.append(
+            f'<li><strong>Published frontier rows are one run per cell</strong> on the public split '
+            f'(seed{"s" if len(seeds) != 1 else ""} {_esc(seed_txt)}), self-reported. A headline number needs at '
+            f'least {_esc((manifest.get("seed_policy") or {}).get("min_seeds_per_task", "?"))} seeds per task.</li>')
+    unconfirmed = [k for k, v in (fm.get("model_evidence") or {}).items() if v != "declared_and_reported"]
+    if unconfirmed:
+        items.append(
+            f'<li><strong>Model id not reported back</strong> for {_esc(", ".join(unconfirmed))}: its CLI does '
+            f'not say which model answered, so the declared id is unconfirmed '
+            f'(<code>model_source: declared_unconfirmed</code>).</li>')
+    return f'<ul class="run-not-final-list">{"".join(items)}</ul>'
+
+
+def _run_official_status_html(n_verified: int) -> str:
+    if n_verified:
+        return (f'<p class="run-official-status">{n_verified} official row{"s" if n_verified != 1 else ""} '
+                f'published: <a href="leaderboard.html">see the Verified tier</a>.</p>')
+    return ('<p class="run-official-status"><strong>No official results are published yet.</strong> '
+            'Every row on this site today is in the self-reported tier.</p>')
+
+
+def _run_cite_html(cff: dict | None) -> str:
+    if not cff:
+        return '<p class="muted-note">No CITATION.cff in the repository yet.</p>'
+    authors = ", ".join(f'{a["given"]} {a["family"]}' for a in cff.get("authors") or [])
+    return (
+        f'<p>{_esc(authors)}. <em>{_esc(cff.get("title", ""))}</em>. Version {_esc(cff.get("version", ""))}, '
+        f'released {_esc(cff.get("date_released", ""))}. {_esc(cff.get("license", ""))}. '
+        f'<a href="{_esc(cff.get("url", ""))}" rel="noopener">{_esc(cff.get("url", ""))}</a></p>'
+        f'<div class="code-wrap"><button class="copy-btn" type="button" aria-label="Copy to clipboard">Copy</button>'
+        f'<pre class="code" data-cmd="cite-bibtex">{_esc(_run_bibtex(cff))}</pre></div>'
+    )
+
+
+def run_page_blocks(payload: dict, manifest: dict | None = None, challenges: dict | None = None,
+                    pyproject: dict | None = None, citation: dict | None | bool = False) -> dict[str, str]:
+    """Prerender blocks for site/run.html (evaluator guide)."""
+    if manifest is None:
+        manifest = _load_json_or_empty(VERIFIED_SUITE_MANIFEST)
+    if challenges is None:
+        challenges = _load_json_or_empty(CHALLENGES_JSON)
+    if pyproject is None:
+        pyproject = read_pyproject_facts()
+    if citation is False:
+        citation = read_citation_cff()
+    n_verified = ((payload.get("leaderboard_tiers") or {}).get("verified") or {}).get("n_models") or 0
+    fm = build_frontier_missions(challenges)
+    return {
+        "run-facts": _run_facts_html(manifest, pyproject),
+        "run-core-tasks": _run_core_tasks_html(manifest),
+        "run-missions": _run_missions_html(manifest),
+        "run-seeds": _run_seeds_text(manifest),
+        "run-not-final": _run_not_final_html(manifest, n_verified, fm),
+        "run-official-status": _run_official_status_html(n_verified),
+        "run-cite": _run_cite_html(citation),
+    }
+
+
 def prerender_blocks(payload: dict, top_n: int = PRERENDER_TOP_N,
                      matchups: dict | None = None,
                      supplemental: dict | None = None) -> dict[str, str]:
@@ -5558,6 +5755,7 @@ def prerender_blocks(payload: dict, top_n: int = PRERENDER_TOP_N,
         "matchups": _prerender_matchups_html(matchups),
         "frontier": _prerender_frontier_html(payload),
         **homepage_first_screen_blocks(payload),
+        **run_page_blocks(payload),
     }
 
 
@@ -5590,7 +5788,7 @@ def inject_prerendered(index_html: str, payload: dict, top_n: int = PRERENDER_TO
 def write_prerendered_index(index_src: Path, index_out: Path, payload: dict,
                             matchups: dict | None = None,
                             supplemental: dict | None = None) -> None:
-    for name in ("matchups", "landscape", "tasks", "arena", "charts", "leaderboard"):
+    for name in ("matchups", "landscape", "tasks", "arena", "charts", "leaderboard", "run"):
         source = index_src.parent / f"{name}.html"
         if source.exists():
             target = index_out.parent / source.name
@@ -5608,6 +5806,7 @@ def write_prerendered_index(index_src: Path, index_out: Path, payload: dict,
 
     NAV.write_static_headers(index_src.parent, index_out.parent, skip={
         index_src.name, "matchups.html", "landscape.html", "tasks.html", "arena.html", "charts.html", "leaderboard.html",
+        "run.html",
     })
 
 

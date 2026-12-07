@@ -5,6 +5,7 @@ import re
 
 PRIMARY = (
     ('Leaderboard', 'leaderboard.html'),
+    ('Run', 'run.html'),
     ('Challenges', 'challenge.html'),
     ('Tasks', 'tasks.html'),
     ('Charts', 'charts.html'),

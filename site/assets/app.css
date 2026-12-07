@@ -1876,3 +1876,52 @@ tr.lscape-detail td { background: var(--bg-soft); }
   .we-steps { grid-template-columns: minmax(0, 1fr); }
   .hero { padding: 26px 0 24px; }
 }
+
+/* ---- evaluator guide: site/run.html (S4) ---- */
+.run-page h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); margin: 6px 0 10px; }
+.run-page h3 { font-size: 1.02rem; margin: 26px 0 8px; }
+.run-page h4 { font-size: 0.92rem; margin: 0 0 6px; }
+.run-page p { max-width: 760px; }
+.run-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0 0 18px; }
+.run-facts > div { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--bg-soft); min-width: 0; }
+.run-facts dt { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.run-facts dd { margin: 2px 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.run-jump { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-jump a {
+  font-size: 0.86rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+  color: var(--text); text-decoration: none; background: var(--bg-elev);
+}
+.run-jump a:hover { border-color: var(--accent); }
+.run-path .eyebrow { margin-bottom: 4px; }
+.run-req, .run-note { color: var(--text-soft); font-size: 0.9rem; }
+.run-list { color: var(--text-soft); padding-left: 20px; max-width: 760px; }
+.run-list li { margin-bottom: 6px; }
+pre.code.run-output { background: transparent; border-style: dashed; color: var(--text-soft); font-size: 0.84rem; }
+.run-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.run-task-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.run-task-list li code { font-size: 0.78rem; overflow-wrap: anywhere; }
+.run-confine { margin-top: 18px; }
+.run-table-wrap { overflow-x: auto; }
+.run-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.run-table th, .run-table td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.run-table td code { overflow-wrap: anywhere; }
+.run-box {
+  border: 1px solid color-mix(in srgb, var(--mid) 45%, var(--border)); border-left: 4px solid var(--mid);
+  border-radius: 10px; padding: 6px 18px; background: color-mix(in srgb, var(--mid) 8%, transparent);
+}
+.run-not-final-list { padding-left: 18px; margin: 10px 0; }
+.run-not-final-list li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.run-official-status { font-size: 0.98rem; }
+.run-page code { overflow-wrap: anywhere; }
+.run-task-list li code { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-soft); }
+@media (max-width: 720px) {
+  .run-scope { grid-template-columns: 1fr; }
+  /* Keep the corner Copy button off the first line of code. */
+  .run-page .code-wrap pre.code { padding-top: 40px; }
+  /* Stack the results table: one field per block, no mid-word breaks. */
+  .run-table thead { display: none; }
+  .run-table tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .run-table td { display: block; border: 0; padding: 2px 0; }
+  .run-table td:first-child { font-weight: 600; }
+  .run-table td code { overflow-wrap: normal; }
+}
