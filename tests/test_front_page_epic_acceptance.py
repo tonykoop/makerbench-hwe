@@ -87,7 +87,7 @@ def test_issue_176_front_page_exposes_full_ecosystem_information_architecture():
         "landscape.html",
         "#get-started",
     } <= page.links
-    assert "Can a model reason about hardware design?" in page.headings
+    assert "An open benchmark for AI hardware engineering" in page.headings
     assert "One ruler, four arenas" in page.headings
     assert "The MakerBench ecosystem" in page.headings
     assert "Roadmap" in " ".join(page.headings)
