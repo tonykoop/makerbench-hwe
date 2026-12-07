@@ -70,12 +70,9 @@ def test_replaced_claude_rows_no_longer_carry_a_pre_confinement_note():
 
 
 def _has_verified_confinement_record(row: dict) -> bool:
-    conditions = row.get("run_conditions")
-    if not isinstance(conditions, dict):
-        return False
     try:
         # The publisher's own validator: every reply verified, tools off, zero tool calls.
-        return pcr.validate_run_conditions(conditions, row) == conditions
+        return pcr.validate_row_run_conditions(row) == row["run_conditions"]
     except ValueError:
         return False
 

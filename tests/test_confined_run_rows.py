@@ -34,6 +34,7 @@ REPLACED = {
     ("sheet_metal_flat_pattern_enclosure", "claude-code"): ("PASS", 100.0),
     ("wall_mount_gateway_strain_relief", "claude-code"): ("PASS", 100.0),
 }
+REPLACED_MISSIONS = [cid for cid, _ in REPLACED]
 NOT_IN_SUITE = {"medical_headwind_delivery_uav", "therm_fix_01_metrology_fixture"}
 # Published before the suite label existed and not republished here; not a live suite mission either.
 UNLABELLED_BEFORE_THIS_FIELD = {"kora_gourd_harp"}
@@ -77,12 +78,14 @@ REPORT = {"verdict": "PASS", "mission_score": 100.0}
 # Published rows against the recorded run summaries                           #
 # --------------------------------------------------------------------------- #
 
-def test_nine_confined_rows_are_published_and_no_codex_fixture_row_is_invented():
+def test_exactly_the_recorded_runs_are_published_as_confined_rows():
     confined_rows = {
         (cid, e["entrant_id"]) for cid, card in _cards().items() for e in card["entries"] if "run_conditions" in e
     }
-    assert confined_rows == set(RUNS) and len(RUNS) == 9
-    assert ("therm_fix_01_metrology_fixture", "codex-cli") not in confined_rows
+    assert confined_rows == set(RUNS) and len(RUNS) == 10
+    # Both CLIs on every one of the five missions, one run each.
+    assert {cid for cid, _ in RUNS} == set(REPLACED_MISSIONS) | NOT_IN_SUITE
+    assert all({(cid, "claude-code"), (cid, "codex-cli")} <= set(RUNS) for cid, _ in RUNS)
 
 
 @pytest.mark.parametrize("key", sorted(RUNS))
@@ -98,18 +101,24 @@ def test_row_matches_the_recorded_run(key):
     assert turns == run["turns"] and len(turns) == run["turns_run"]
     assert conditions["published_turn"] == run["published_turn"]
     # A FAIL row shows the best graded turn the harness selected, with that turn's failures.
-    assert run["turns"][run["published_turn"] - 1] == [run["verdict"], run["mission_score"]] or "revision_round" in run
+    published = run["turns"][run["published_turn"] - 1]
+    assert published == (run["design"] if "design" in run else [run["verdict"], run["mission_score"]])
     passing = [i + 1 for i, t in enumerate(run["turns"]) if t and t[0] == "PASS"]
     assert conditions["passed_on_turn"] == (passing[0] if passing else None)
     assert (conditions["seed"], conditions["split"], conditions["max_turns"]) == (0, "public-dev", 3)
     if run["referee_image"]:
         assert conditions["referee_image"] == run["referee_image"]
     if "revision_round" in run:
-        rev = conditions["revision_round"]
-        assert rev["verdict"] == run["revision_round"]["verdict"]
-        assert [[a["verdict"], a["mission_score"]] for a in rev["attempts"]] == run["revision_round"]["attempts"]
+        rev, recorded = conditions["revision_round"], run["revision_round"]
+        assert rev["status"] == recorded["status"]
+        assert [conditions["design"]["verdict"], conditions["design"]["mission_score"]] == run["design"]
+        if recorded["status"] == "run":
+            assert (rev["verdict"], rev["mission_score"]) == (recorded["verdict"], recorded["mission_score"])
+            assert [[a["verdict"], a["mission_score"]] for a in rev["attempts"]] == recorded["attempts"]
+        else:
+            assert rev == {"status": "not_reached"}
     else:
-        assert "revision_round" not in conditions
+        assert "revision_round" not in conditions and "design" not in conditions
 
 
 def test_replaced_rows_show_the_confined_result_not_the_old_one():
@@ -127,6 +136,18 @@ def test_fixture_and_uav_turns_say_what_happened():
     assert fixture["turns"][0] == {"turn": 1, "status": "no_reply_timeout"}
     assert fixture["confinement"] == {**fixture["confinement"], "replies": 4, "verified_replies": 4, "calls_without_reply": 1}
     assert fixture["passed_on_turn"] == 3 and fixture["revision_round"]["verdict"] == "PASS"
+    # Codex on the fixture: the design round did not pass, so the revision round was not reached
+    # and counts as 0. The row shows the cell score (half the design score), not the design score.
+    codex = _row("therm_fix_01_metrology_fixture", "codex-cli")
+    record = codex["run_conditions"]
+    assert [t["status"] for t in record["turns"]] == ["graded", "graded", "not_built"]
+    assert record["revision_round"] == {"status": "not_reached"} and record["passed_on_turn"] is None
+    assert record["design"] == {"verdict": "FAIL", "mission_score": 57.08}
+    assert (codex["verdict"], codex["mission_score"]) == ("FAIL", 28.54) == ("FAIL", round(0.5 * 57.08, 2))
+    assert pcr.cell_result(record, "FAIL", 57.08) == ("FAIL", 28.54)
+    assert pcr.cell_result(fixture, "PASS", 100.0) == ("PASS", 100.0)
+    # A mission without a revision round keeps its report's result.
+    assert pcr.cell_result({}, "FAIL", 57.08) == ("FAIL", 57.08)
     uav = _row("medical_headwind_delivery_uav", "codex-cli")["run_conditions"]
     assert [t["status"] for t in uav["turns"]] == ["not_built", "graded", "not_built"] and uav["passed_on_turn"] is None
     # No replay kind exists for the fixture, so its row carries metrics only.
@@ -142,7 +163,7 @@ def test_fixture_and_uav_turns_say_what_happened():
 def test_row_carries_confinement_and_model_fields(key):
     row = _row(*key)
     conditions = row["run_conditions"]
-    assert pcr.validate_run_conditions(conditions, row) == conditions  # normal form, and it validates
+    assert pcr.validate_row_run_conditions(row) == conditions  # normal form, validates, and the row shows its result
     conf = conditions["confinement"]
     assert conf["replies"] == conf["verified_replies"] >= 1
     assert (conditions["tools"], conditions["tool_calls"]) == ("off", 0)
@@ -213,6 +234,10 @@ def test_driver_refuses_anything_but_clean_confinement_records():
     {"turns": [{"turn": 1, "verdict": "PASS", "mission_score": 99.0}]},
     {"model_declared": "/home/someone/model"},
     {"host_path": "/tmp/x"},
+    {"design": {"verdict": "PASS", "mission_score": 100.0}},
+    {"revision_round": {"status": "not_reached"}},  # the design passed, so "not reached" is impossible
+    {"revision_round": {"status": "run", "attempts": []}},
+    {"revision_round": {"status": "skipped"}},
 ])
 def test_publisher_refuses_a_record_that_claims_more_than_it_can(bad):
     assert pcr.validate_run_conditions(_conditions(), REPORT)["passed_on_turn"] == 1
@@ -294,6 +319,8 @@ def test_page_renders_the_record_and_the_suite_label():
     assert js.count("runConditionsRow(entry)") == 2 and js.count("runConditionsDetail(entry)") == 2  # defined + used
     assert "Confined · tools off · " in js and "Passed on turn " in js and "Not passed in " in js
     assert "revision round passed on attempt " in js and "no reply (model timed out)" in js
+    assert "revision round not reached" in js and " = mean of design round " in js
+    assert js.count("cellScoreText(entry)") >= 4  # shown on the row and in the inspector
     assert ".ch-run-conditions {" in css
     # A record is not a warning: its block does not reuse the amber of the run-conditions note.
     block = css[css.index(".ch-run-conditions {"): css.index("}", css.index(".ch-run-conditions {"))]
