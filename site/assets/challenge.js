@@ -884,7 +884,8 @@
         el("td", { text: meta.val5(m, entry) }),
         el("td", { text: meta.val6(m, entry) }),
         el("td", { text: fmt(m.safety_factor, "×", 1) }),
-        el("td", { text: fmt(m.total_mass_g, "g", 0) }),
+        // A Referee that reports only the part mass (mass_g, e.g. THERM-FIX-01) fills the same column.
+        el("td", { text: fmt(m.total_mass_g != null ? m.total_mass_g : m.mass_g, "g", 0) }),
         el("td", { text: m.total_cost_usd != null ? "$" + Number(m.total_cost_usd).toFixed(2) : "—" })
       ]);
     }
