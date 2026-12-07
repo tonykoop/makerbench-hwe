@@ -62,11 +62,12 @@ def _parse_homepage() -> HomepageParser:
 def test_homepage_hero_exposes_front_door_and_data_stat_hook():
     parsed = _parse_homepage()
 
-    assert "Can a model reason about hardware design?" in parsed.headings
+    assert "An open benchmark for AI hardware engineering" in parsed.headings
     assert {"headline", "hero-stats", "why", "leaderboard", "get-started"}.issubset(
         parsed.ids
     )
-    assert {"#leaderboard", "#why", "#get-started"}.issubset(parsed.links)
+    # S2: #leaderboard and #why moved below the fold (public-experiments links).
+    assert {"#leaderboard", "#why", "#get-started", "leaderboard.html"}.issubset(parsed.links)
     assert {"hero", "hero-cta", "stat-strip"}.issubset(parsed.classes)
     # mb#670: the stat strip is prerendered at build time so no-JS visitors and
     # crawlers see it — it must NOT ship hidden (app.js re-renders it on load).

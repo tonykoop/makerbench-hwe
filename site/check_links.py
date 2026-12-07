@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check published HTML links and fragments locally, without network requests."""
 import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -24,17 +25,36 @@ class Links(HTMLParser):
 
 
 def _challenge_fragments(site):
-    """Mission ids that challenge.html resolves from its hash at load time.
+    """Permalinks that challenge.html resolves from its hash at load time.
 
-    The challenge portal selects a mission from ``#<challenge_id>`` in JS, so
-    those fragments have no matching element id in the static HTML. They are
-    valid only when the id is published in data/challenges.json.
+    The challenge portal selects a mission from ``#<challenge_id>``, and an
+    entrant and inspector tab from ``#<challenge_id>/<entrant>[/<tab>]``, in JS,
+    so those fragments have no matching element id in the static HTML. They are
+    valid only when the mission and entrant are published in
+    data/challenges.json (a verified-tier row is addressed as
+    ``<entrant_id>@verified``) and the tab is one challenge.js defines.
     """
     data = site / 'data' / 'challenges.json'
     if not data.is_file():
         return set()
     payload = json.loads(data.read_text(encoding='utf-8'))
-    return {c.get('challenge_id') for c in payload.get('challenges', []) if c.get('challenge_id')}
+    script = site / 'assets' / 'challenge.js'
+    tabs = set()
+    if script.is_file():
+        tabs = set(re.findall(r'\{\s*id:\s*"([A-Za-z0-9_]+)",\s*label:', script.read_text(encoding='utf-8')))
+    fragments = set()
+    for ch in payload.get('challenges', []):
+        cid = ch.get('challenge_id')
+        if not cid:
+            continue
+        fragments.add(cid)
+        keys = {e.get('entrant_id') for e in ch.get('entries') or [] if e.get('entrant_id')}
+        keys |= {f"{e.get('entrant_id')}@verified" for e in ch.get('verified_entries') or []
+                 if e.get('entrant_id') and e.get('reporting_tier') == 'verified'}
+        for key in keys:
+            fragments.add(f'{cid}/{key}')
+            fragments.update(f'{cid}/{key}/{tab}' for tab in tabs)
+    return fragments
 
 
 def check_links(site):
