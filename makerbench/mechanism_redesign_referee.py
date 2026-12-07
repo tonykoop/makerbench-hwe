@@ -901,7 +901,9 @@ def build_mechanism_redesign_prompt(
 
     fb = [f"\n## REFEREE FEEDBACK FROM TURN {turn - 1} — REVISE YOUR DESIGN TO PASS ALL GATES"]
     if previous_error:
-        fb.append(f"Build/Format Error:\n```\n{previous_error[:1800]}\n```")
+        from .entrant_turn_evidence import format_previous_error
+
+        fb.append(format_previous_error(previous_error, "Build/Format Error"))
     if previous_report:
         fb.append(
             f"Previous Verdict: **{previous_report.get('verdict')}** · "
