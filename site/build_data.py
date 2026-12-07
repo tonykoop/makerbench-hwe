@@ -235,6 +235,181 @@ def build_leaderboard_tiers(models_out: list[dict]) -> dict:
         },
     }
 
+REGRADE_VERIFIED_STATUS = WORKFLOW_VERIFICATION_CEILING
+REGRADE_BADGE_TEXT = "public regrade verified"
+REGRADE_BADGE_TITLE = (
+    "A maintainer re-graded this public result against the submitted artifacts "
+    "(public dev seeds). This is not held-out verification."
+)
+_RUN_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def count_regrade_verified(models: list[dict]) -> int:
+    """Rows whose verification_status is public-regrade-verified, counted from data."""
+    return sum(1 for m in models if m.get("verification_status") == REGRADE_VERIFIED_STATUS)
+
+
+def _verified_suite_module():
+    """Import makerbench.verified_suite (stdlib-only) for the composite + bootstrap CI."""
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from makerbench import verified_suite
+
+    return verified_suite
+
+
+def _check_rate_map(where: str, rates: object, expected: list[str]) -> dict:
+    if not isinstance(rates, dict):
+        raise ValueError(f"{where}: expected an object of per-task pass rates")
+    if set(rates) != set(expected):
+        missing = sorted(set(expected) - set(rates))
+        extra = sorted(set(rates) - set(expected))
+        raise ValueError(f"{where}: task ids do not match the suite manifest "
+                         f"(missing {missing}, unexpected {extra})")
+    for task_id, value in rates.items():
+        if value is None:
+            continue
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not 0.0 <= float(value) <= 1.0):
+            raise ValueError(f"{where}[{task_id}]: pass rate must be null or in [0, 1], got {value!r}")
+    return rates
+
+
+def build_official_results(models_out: list[dict], manifest: dict | None = None) -> dict | None:
+    """MakerBench Verified official view: scored rows, infra failures, other harnesses.
+
+    Rows enter the official table only when they are in the verified reporting
+    tier (official-heldout-verified, autonomous) and carry a ``verified_v1``
+    record::
+
+        {"suite_version": "<manifest suite_version>", "run_date": "YYYY-MM-DD",
+         "core_task_pass_rates": {<every core task id>: rate | null},
+         "mission_challenge_pass_rates": {<every live challenge id>: rate | null}}
+
+    A null rate is an infrastructure failure. Assigned and completed counts are
+    derived from the manifest and the record, never read from the record. A row
+    with any infra failure is listed separately and left unscored. Rows from
+    other harness classes are scored but shown in their own view, never ranked
+    with official rows. Verified rows without a suite record are listed as
+    unscored. The composite and its 95% CI come from
+    makerbench.verified_suite.compute_verified_v1_composite_score. A malformed
+    record fails the build instead of rendering a misleading score.
+    """
+    vs = _verified_suite_module()
+    if manifest is None:
+        if not VERIFIED_SUITE_MANIFEST.is_file():
+            return None
+        manifest = json.loads(VERIFIED_SUITE_MANIFEST.read_text(encoding="utf-8"))
+    core_ids = list(vs.verified_v1_core_dfm_task_ids(manifest))
+    mission_ids = list(vs.live_verified_v1_mission_challenges(manifest))
+    suite_version = manifest.get("suite_version")
+    n_assigned = len(core_ids) + len(mission_ids)
+    ranked: list[dict] = []
+    infra: list[dict] = []
+    other: list[dict] = []
+    no_record: list[dict] = []
+    for model in models_out:
+        official = model.get("reporting_tier") == "verified"
+        other_harness = (model.get("harness_class") or "autonomous") != "autonomous"
+        record = model.get("verified_v1")
+        if record is None:
+            if official:
+                no_record.append({
+                    "row_id": model.get("row_id"),
+                    "identifier": model.get("identifier"),
+                    "display_model": plain_display_model(model),
+                    "model_page": model.get("model_page"),
+                    "agent_identifier": model.get("agent_identifier") or "legacy_unknown",
+                    "harness_class": model.get("harness_class") or "autonomous",
+                    "verification_status": model.get("verification_status", "unverified"),
+                    "result_provenance": model.get("result_provenance", "community"),
+                })
+            continue
+        if not (official or other_harness):
+            continue  # Self-reported autonomous suite runs stay on the self-reported board.
+        where = f"{model.get('identifier')} verified_v1"
+        if not isinstance(record, dict):
+            raise ValueError(f"{where}: expected an object")
+        if record.get("suite_version") != suite_version:
+            raise ValueError(f"{where}: suite_version {record.get('suite_version')!r} "
+                             f"does not match the manifest ({suite_version!r})")
+        run_date = record.get("run_date")
+        try:
+            if not (isinstance(run_date, str) and _RUN_DATE_RE.match(run_date)):
+                raise ValueError
+            datetime.strptime(run_date, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError(f"{where}: run_date must be YYYY-MM-DD, got {run_date!r}") from None
+        core = _check_rate_map(f"{where}.core_task_pass_rates", record.get("core_task_pass_rates"), core_ids)
+        mission = _check_rate_map(f"{where}.mission_challenge_pass_rates",
+                                  record.get("mission_challenge_pass_rates"), mission_ids)
+        infra_ids = [t for t in core_ids if core[t] is None] + [t for t in mission_ids if mission[t] is None]
+        entry = {
+            "row_id": model.get("row_id"),
+            "identifier": model.get("identifier"),
+            "display_model": plain_display_model(model),
+            "model_page": model.get("model_page"),
+            "agent_identifier": model.get("agent_identifier") or "legacy_unknown",
+            "harness_class": model.get("harness_class") or "autonomous",
+            "verification_status": model.get("verification_status", "unverified"),
+            "result_provenance": model.get("result_provenance", "community"),
+            "run_date": run_date,
+            "n_assigned": n_assigned,
+            "n_completed": n_assigned - len(infra_ids),
+            "infra_failed_task_ids": infra_ids,
+        }
+        if infra_ids:
+            if official:
+                infra.append(entry)
+                continue
+            other.append(entry)
+            continue
+        core_rates = [float(core[t]) for t in core_ids]
+        mission_rates = [float(mission[t]) for t in mission_ids]
+        score = vs.compute_verified_v1_composite_score(
+            core_dfm_pass_rate=sum(core_rates) / len(core_rates),
+            mission_challenges_pass_rate=sum(mission_rates) / len(mission_rates),
+            core_task_pass_rates=core_rates,
+            mission_challenge_pass_rates=mission_rates,
+            manifest=manifest,
+        )
+        ci = score.get("headline_bootstrap_ci95") or {}
+        entry.update({
+            "composite_pct": score["headline_score_pct"],
+            "composite_ci95": ({"low": ci["low"], "high": ci["high"],
+                                "confidence": ci["confidence"], "n_resamples": ci["n_resamples"]}
+                               if ci.get("status") == "estimated" else None),
+            "core_pct": score["core_dfm_pass_rate_pct"],
+            "mission_pct": score["mission_challenges_pass_rate_pct"],
+        })
+        (ranked if official else other).append(entry)
+
+    def order(e):
+        return (-e.get("composite_pct", -1), e["display_model"], e["agent_identifier"])
+
+    ranked.sort(key=order)
+    # Equal composites share a rank (1, 1, 3): the name tie-break orders rows, not skill.
+    for position, entry in enumerate(ranked, 1):
+        tied = position > 1 and entry["composite_pct"] == ranked[position - 2]["composite_pct"]
+        entry["rank"] = ranked[position - 2]["rank"] if tied else position
+    other.sort(key=order)
+    infra.sort(key=lambda e: (e["display_model"], e["agent_identifier"]))
+    no_record.sort(key=lambda e: (e["display_model"], e["agent_identifier"]))
+    return {
+        "suite_id": manifest.get("suite_id"),
+        "suite_version": suite_version,
+        "status": manifest.get("status"),
+        "n_core_tasks": len(core_ids),
+        "n_mission_challenges": len(mission_ids),
+        "n_assigned": n_assigned,
+        "rows": ranked,
+        "infra_failures": infra,
+        "other_harness_rows": other,
+        "no_suite_record": no_record,
+    }
+
+
 # Canonical repo, used to deep-link the tracks/leagues explainer (mb#171) at docs
 # and tracking issues that have no published site page of their own.
 REPO_URL = "https://github.com/tonykoop/makerbench-hwe"
@@ -1262,6 +1437,9 @@ def scan_results(results_dir: Path) -> dict:
         model_key = json.dumps(key_fields, separators=(",", ":"))
         hii_levels = model_meta.get(model_key, {}).get("_hii_levels", [])
         workflow_envs = model_meta.get(model_key, {}).get("_workflow_envs", [])
+        verified_records = model_meta.get(model_key, {}).get("_verified_v1", [])
+        if run.get("verified_v1") is not None:
+            verified_records = verified_records + [run["verified_v1"]]
         model_meta[model_key] = {
             "identifier": model,
             "reasoning_level": reasoning_level,
@@ -1276,6 +1454,7 @@ def scan_results(results_dir: Path) -> dict:
             "grader_environment": run.get("grader_environment") or {},
             "_hii_levels": hii_levels,
             "_workflow_envs": workflow_envs,
+            "_verified_v1": verified_records,
         }
         benchmark_version = benchmark_version or run.get("benchmark_version")
 
@@ -2357,6 +2536,17 @@ def build_payload(
             "is_human_baseline": is_human_baseline_identifier(meta["identifier"]),
             "tracks": per_track,
         }
+        # MakerBench Verified suite record (official view). Only present when a
+        # bundle carries one, so rows without it stay byte-stable.
+        verified_records = meta.get("_verified_v1", [])
+        if verified_records:
+            distinct = {json.dumps(r, sort_keys=True) for r in verified_records}
+            if len(distinct) != 1:
+                raise ValueError(
+                    f"{meta['identifier']}: {len(distinct)} different verified_v1 records "
+                    "for one leaderboard row; publish one suite record per row"
+                )
+            model_row["verified_v1"] = verified_records[0]
         hii_level = _HII_BADGES.heaviest_hii_level(meta.get("_hii_levels", []))
         hii_badge = _HII_BADGES.badge_metadata_for_level(hii_level)
         if hii_badge is not None:
@@ -2438,6 +2628,7 @@ def build_payload(
         "models": models_out,
         "leaderboard_tiers": build_leaderboard_tiers(models_out),
         "verified_suite": build_verified_suite_summary(),
+        "official_results": build_official_results(models_out),
         "overall_ranking_min_families": OVERALL_RANKING_MIN_FAMILIES,
         "headline": headline,
         "hero_stats": hero_stats,
@@ -4559,12 +4750,15 @@ def _prerender_hero_stats_html(payload: dict) -> str:
 def select_leaderboard_entries(
     models: list[dict], league_id: str = "autonomous",
     minimum: int = OVERALL_RANKING_MIN_FAMILIES,
+    tier: str = "self_reported",
 ) -> tuple[list, list, list]:
     """Return ranked, limited-coverage and reference groups for one league.
 
     Shared by the hero and static board; mirrors renderTable's default variant
     selection (coverage, score, effort) and score ranking without changing rows.
-    Each entry is (primary, remaining variants).
+    Each entry is (primary, remaining variants). Only rows in ``tier`` are
+    considered, so verified held-out rows are never blended into the
+    self-reported board (#1185); official rows render via build_official_results.
     """
     def track(model):
         return model.get("tracks", {}).get("blind", {}) or {}
@@ -4590,6 +4784,7 @@ def select_leaderboard_entries(
     for model in models:
         tr = track(model)
         if ((model.get("league") or "autonomous") != league_id
+                or (model.get("reporting_tier") or "self_reported") != tier
                 or not tr.get("has_data", tr.get("overall_mean") is not None)):
             continue
         kind = "control" if model.get("is_control") else "human" if model.get("is_human_baseline") else "model"
@@ -4603,6 +4798,132 @@ def select_leaderboard_entries(
     partial = sorted((e for e in entries if not is_reference_row(e[0]) and not eligible(e[0])), key=lambda e: score_key(e[0]))
     refs = sorted((e for e in entries if is_reference_row(e[0])), key=lambda e: bool(e[0].get("is_control")))
     return broad, partial, refs
+
+
+VERIFICATION_LABELS = {
+    "unverified": "unverified",
+    "official-heldout-verified": "official held-out verified",
+    "rejected": "rejected",
+}
+
+
+def _regrade_badge_html() -> str:
+    return (f'<span class="badge badge-regrade" title="{_esc(REGRADE_BADGE_TITLE)}">'
+            f'{_esc(REGRADE_BADGE_TEXT)}</span>')
+
+
+def _provenance_html(model: dict) -> str:
+    """One provenance line per row: who submitted it and how far it is verified."""
+    status = model.get("verification_status") or "unverified"
+    provenance = model.get("result_provenance") or "community"
+    verified = (_regrade_badge_html() if status == REGRADE_VERIFIED_STATUS
+                else _esc(VERIFICATION_LABELS.get(status, status)))
+    return (f'<span class="lb-provenance" data-verification="{_esc(status)}">'
+            f'{_esc(provenance)} · {verified}</span>')
+
+
+def _prerender_regrade_count_html(payload: dict) -> str:
+    models = payload.get("models", [])
+    n = count_regrade_verified(models)
+    return (f'{n} of {len(models)} published rows carry the {_regrade_badge_html()} badge: '
+            'a maintainer re-graded the public result against the submitted artifacts. '
+            'That is not held-out verification.')
+
+
+def _fmt_pct(value: object) -> str:
+    return "—" if value is None else f"{float(value):.1f}%"
+
+
+def _official_results_html(official: dict | None) -> str:
+    """Official MakerBench Verified table; mirrored by app.js officialResultsHTML()."""
+    if not official:
+        return ""
+    rows = official.get("rows") or []
+    infra = official.get("infra_failures") or []
+    other = official.get("other_harness_rows") or []
+    no_record = official.get("no_suite_record") or []
+    if not (rows or infra or other or no_record):
+        return ""
+
+    def cell(label, content, cls=""):
+        return f'<td data-label="{_esc(label)}" class="{cls}">{content}</td>'
+
+    def model_cell(e):
+        link = f'<a class="model-name" href="{_esc(e.get("model_page") or "#")}">{_esc(e["display_model"])}</a>'
+        return cell("Model", link + _provenance_html(e), "model-col")
+
+    def coverage(e):
+        return f'{e["n_completed"]} / {e["n_assigned"]}'
+
+    def scored_table(entries, label, ranked):
+        head = ["Rank"] if ranked else []
+        head += ["Model", "Agent / harness", "Composite (95% CI)", "Core", "Mission", "Completed / assigned", "Run date"]
+        out = [f'<table class="lb lb-official" aria-label="{_esc(label)}"><thead><tr>'
+               + "".join(f'<th scope="col">{_esc(h)}</th>' for h in head) + '</tr></thead><tbody>']
+        for e in entries:
+            ci = e.get("composite_ci95")
+            ci_html = (f'<span class="ci-band">95% CI {ci["low"]:.1f}–{ci["high"]:.1f}</span>' if ci else "")
+            parts = [cell("Rank", str(e["rank"]), "lb-rank")] if ranked else []
+            parts += [model_cell(e),
+                      cell("Agent / harness", f'{_esc(plain_label(e["agent_identifier"]))}'
+                           f'<span class="why">{_esc(e["harness_class"])}</span>', "lb-harness"),
+                      cell("Composite", f'<strong class="official-score">{_fmt_pct(e.get("composite_pct"))}</strong>{ci_html}', "cell-overall"),
+                      cell("Core", _fmt_pct(e.get("core_pct")), "lb-core"),
+                      cell("Mission", _fmt_pct(e.get("mission_pct")), "lb-mission"),
+                      cell("Completed / assigned", coverage(e), "lb-coverage"),
+                      cell("Run date", _esc(e["run_date"]), "lb-date")]
+            out.append('<tr class="lb-official-row">' + "".join(parts) + '</tr>')
+        return "".join(out) + '</tbody></table>'
+
+    def infra_table(entries, label):
+        out = [f'<table class="lb lb-official lb-infra" aria-label="{_esc(label)}"><thead><tr>'
+               '<th scope="col">Model</th><th scope="col">Agent / harness</th>'
+               '<th scope="col">Completed / assigned</th><th scope="col">Infra-failed tasks</th>'
+               '<th scope="col">Run date</th></tr></thead><tbody>']
+        for e in entries:
+            out.append('<tr class="lb-official-row">' + model_cell(e)
+                       + cell("Agent / harness", _esc(plain_label(e["agent_identifier"])), "lb-harness")
+                       + cell("Completed / assigned", coverage(e), "lb-coverage")
+                       + cell("Infra-failed tasks", _esc(", ".join(e["infra_failed_task_ids"])), "lb-infra-tasks")
+                       + cell("Run date", _esc(e["run_date"]), "lb-date") + '</tr>')
+        return "".join(out) + '</tbody></table>'
+
+    status = str(official.get("status") or "").replace("_", " ")
+    html = (f'<section class="lb-official-view" aria-label="Official results">'
+            f'<h3>MakerBench Verified {_esc(official.get("suite_version", ""))}'
+            f'{" · " + _esc(status) if status else ""} · official results</h3>'
+            f'<p class="muted-note">Composite 0–100% = Core pass rate and Mission pass rate, weighted per the suite '
+            f'manifest, over {official.get("n_core_tasks", 0)} Core tasks and '
+            f'{official.get("n_mission_challenges", 0)} Mission Challenges on held-out seeds. '
+            f'95% CI is a stratified bootstrap over tasks.</p>')
+    if rows:
+        html += scored_table(rows, "Official results", True)
+    else:
+        html += '<p class="muted-note">No fully completed official runs yet.</p>'
+    if infra:
+        html += ('<h3 class="lb-section-label">Infrastructure failures · unscored</h3>'
+                 '<p class="muted-note">These runs did not complete every assigned task because of '
+                 'infrastructure errors, so they have no composite score.</p>'
+                 + infra_table(infra, "Infrastructure failures"))
+    if other:
+        scored = [e for e in other if e.get("composite_pct") is not None]
+        unscored = [e for e in other if e.get("composite_pct") is None]
+        html += ('<h3 class="lb-section-label">Other harnesses · not ranked with official rows</h3>'
+                 '<p class="muted-note">Suite runs from other harness classes. They are shown for '
+                 'reference and never ranked against official rows.</p>')
+        if scored:
+            html += scored_table(scored, "Other harnesses", False)
+        if unscored:
+            html += infra_table(unscored, "Other harnesses with infrastructure failures")
+    if no_record:
+        html += ('<h3 class="lb-section-label">Verified rows without a suite record · unscored</h3>'
+                 '<table class="lb lb-official" aria-label="Verified rows without a suite record"><thead><tr>'
+                 '<th scope="col">Model</th><th scope="col">Agent / harness</th></tr></thead><tbody>'
+                 + "".join('<tr class="lb-official-row">' + model_cell(e)
+                           + cell("Agent / harness", _esc(plain_label(e["agent_identifier"])), "lb-harness")
+                           + '</tr>' for e in no_record)
+                 + '</tbody></table>')
+    return html + '</section>'
 
 
 def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> str:
@@ -4639,6 +4960,8 @@ def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> 
                 '<th scope="col">Score /4</th></tr></thead><tbody>' + "".join(rows)
                 + '</tbody></table></details>')
 
+    more_by_row: dict[int, str] = {}
+
     def row(model, rank=None, variant=False):
         tr = track(model)
         label = _esc(plain_display_model(model))
@@ -4655,6 +4978,7 @@ def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> 
         if env.get("openscad_comparability") == "non_reference":
             label += '<span class="badge badge-openscad">non-ref</span>'
         model_link = f'<a class="model-name" href="{_esc(model.get("model_page") or "#")}">{label}</a>'
+        model_link += _provenance_html(model)
         parts = [cell("Rank", str(rank) if rank else "—", "lb-rank"),
                  cell("Model", model_link, "model-col"),
                  cell("Overall /4", _fmt_mean(tr.get("overall_mean")), "cell-overall"),
@@ -4670,12 +4994,18 @@ def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> 
             opaque = (tr.get("usage_reporting") or {}).get("n_subscription_opaque")
             reason = "model unpriced" if local is not None else "subscription quota" if opaque else "unknown"
             cost_text = f'n/a<span class="why">{reason}</span>'
-        parts.append(cell("Cost", cost_text, "est" if cost is None and estimate is not None else ""))
         duration = tr.get("mean_wall_time_s")
-        parts.append(cell("Time", (f"{duration:.1f}s" if duration < 60 else f"{int(duration // 60)}m {int(duration % 60 + .5):02d}s") if duration is not None else 'n/a<span class="why">unknown</span>'))
+        extras = [("Cost", cost_text, "est" if cost is None and estimate is not None else ""),
+                  ("Time", (f"{duration:.1f}s" if duration < 60 else f"{int(duration // 60)}m {int(duration % 60 + .5):02d}s") if duration is not None else 'n/a<span class="why">unknown</span>', "")]
         for axis in axes:
             data = (tr.get("capability_profile") or {}).get(axis["id"]) or {}
-            parts.append(cell(axis["title"], _fmt_mean(data.get("mean_score")), "lb-axis"))
+            extras.append((axis["title"], _fmt_mean(data.get("mean_score")), "lb-axis"))
+        for label_text, content, cls in extras:
+            parts.append(cell(label_text, content, (cls + " lb-extra").strip()))
+        more = ('<details class="lb-more"><summary>Cost, time and capability axes</summary><dl class="lb-more-list">'
+                + "".join(f'<div><dt>{_esc(t)}</dt><dd>{c}</dd></div>' for t, c, _ in extras)
+                + '</dl></details>')
+        more_by_row[id(model)] = more
         cls = "lb-variant" if variant else "lb-primary"
         if model.get("is_control"):
             cls += " is-control"
@@ -4690,13 +5020,14 @@ def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> 
         rows = []
         for primary, variants in entries:
             rows.append(row(primary, ranks.get(id(primary))))
-            content = details(primary)
+            content = more_by_row[id(primary)] + details(primary)
             if variants:
                 content += f'<details class="lb-variants"><summary>+{len(variants)} variants</summary>'
                 for model in variants:
+                    variant_row = row(model, variant=True)
                     content += ('<table class="lb lb-summary" aria-label="Variant '
-                                + _esc(display_model(model)) + '"><tbody>' + row(model, variant=True)
-                                + '</tbody></table>' + details(model))
+                                + _esc(display_model(model)) + '"><tbody>' + variant_row
+                                + '</tbody></table>' + more_by_row[id(model)] + details(model))
                 content += '</details>'
             rows.append(f'<tr class="lb-detail-row"><td colspan="{len(headings)}">{content}</td></tr>')
         return ('<table class="lb lb-summary"><thead><tr>' + headers + '</tr></thead><tbody>'
@@ -4723,9 +5054,12 @@ def _prerender_leaderboard_html(payload: dict, top_n: int = PRERENDER_TOP_N) -> 
         if refs:
             html += '<h3 class="lb-section-label">Reference rows · unranked</h3>' + table(refs, {})
         sections.append(html + '</section>')
+    official = _official_results_html(payload.get("official_results"))
+    if official and sections:
+        official += '<h3 class="lb-section-label">Self-reported (public split) · never blended with official rows</h3>'
     if not sections:
-        return '<div class="empty">No blind results yet.</div>'
-    return "".join(sections) + '<p class="muted-note">Static snapshot · blind track. Enable JavaScript to sort or switch tracks.</p>'
+        return official or '<div class="empty">No blind results yet.</div>'
+    return official + "".join(sections) + '<p class="muted-note">Static snapshot · blind track. Enable JavaScript to sort or switch tracks.</p>'
 
 
 def _prerender_leaderboard_teaser_html(payload: dict) -> str:
@@ -5746,6 +6080,7 @@ def prerender_blocks(payload: dict, top_n: int = PRERENDER_TOP_N,
         "headline": _esc(payload.get("headline", "")),
         "hero-stats": _prerender_hero_stats_html(payload),
         "leaderboard": _prerender_leaderboard_html(payload, top_n),
+        "regrade-count": _prerender_regrade_count_html(payload),
         "leaderboard-teaser": _prerender_leaderboard_teaser_html(payload),
         "headline-chart": _prerender_headline_chart_html(payload),
         "tracks": _prerender_tracks_html(payload),

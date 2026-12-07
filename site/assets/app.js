@@ -503,6 +503,126 @@
     return m && m.reporting_tier === "verified" ? "verified" : "self_reported";
   }
 
+  var REGRADE_STATUS = "public-regrade-verified";
+  var REGRADE_TITLE = "A maintainer re-graded this public result against the submitted artifacts " +
+    "(public dev seeds). This is not held-out verification.";
+  var VERIFICATION_LABELS = {
+    "unverified": "unverified",
+    "official-heldout-verified": "official held-out verified",
+    "rejected": "rejected"
+  };
+
+  function regradeBadgeHTML() {
+    return '<span class="badge badge-regrade" title="' + escapeHTML(REGRADE_TITLE) +
+      '">public regrade verified</span>';
+  }
+
+  // One provenance line per row: who submitted it and how far it is verified.
+  function provenanceHTML(m) {
+    var status = (m && m.verification_status) || "unverified";
+    var provenance = (m && m.result_provenance) || "community";
+    var verified = status === REGRADE_STATUS ? regradeBadgeHTML()
+      : escapeHTML(VERIFICATION_LABELS[status] || status);
+    return '<span class="lb-provenance" data-verification="' + escapeHTML(status) + '">' +
+      escapeHTML(provenance) + " · " + verified + "</span>";
+  }
+
+  function countRegradeVerified(models) {
+    return (models || []).filter(function (m) { return m.verification_status === REGRADE_STATUS; }).length;
+  }
+
+  function hasOfficialResults(data) {
+    var o = data && data.official_results;
+    return !!(o && ((o.rows || []).length || (o.infra_failures || []).length ||
+      (o.other_harness_rows || []).length || (o.no_suite_record || []).length));
+  }
+
+  // Official MakerBench Verified table; mirrors build_data._official_results_html.
+  function officialResultsHTML(o) {
+    if (!hasOfficialResults({ official_results: o })) return "";
+    function pct(v) { return v == null ? "—" : Number(v).toFixed(1) + "%"; }
+    function cell(label, content, cls) {
+      return '<td data-label="' + escapeHTML(label) + '" class="' + (cls || "") + '">' + content + "</td>";
+    }
+    function modelCell(e) {
+      return cell("Model", '<a class="model-name" href="' + escapeHTML(e.model_page || "#") + '">' +
+        escapeHTML(e.display_model) + "</a>" + provenanceHTML(e), "model-col");
+    }
+    function coverageText(e) { return e.n_completed + " / " + e.n_assigned; }
+    function scoredTable(entries, label, ranked) {
+      var head = (ranked ? ["Rank"] : []).concat(["Model", "Agent / harness", "Composite (95% CI)",
+        "Core", "Mission", "Completed / assigned", "Run date"]);
+      var html = '<table class="lb lb-official" aria-label="' + escapeHTML(label) + '"><thead><tr>' +
+        head.map(function (h) { return '<th scope="col">' + escapeHTML(h) + "</th>"; }).join("") +
+        "</tr></thead><tbody>";
+      entries.forEach(function (e) {
+        var ci = e.composite_ci95;
+        var ciHtml = ci ? '<span class="ci-band">95% CI ' + Number(ci.low).toFixed(1) + "–" +
+          Number(ci.high).toFixed(1) + "</span>" : "";
+        html += '<tr class="lb-official-row">' + (ranked ? cell("Rank", String(e.rank), "lb-rank") : "") +
+          modelCell(e) +
+          cell("Agent / harness", escapeHTML(plainLabel(e.agent_identifier)) +
+            '<span class="why">' + escapeHTML(e.harness_class) + "</span>", "lb-harness") +
+          cell("Composite", '<strong class="official-score">' + pct(e.composite_pct) + "</strong>" + ciHtml, "cell-overall") +
+          cell("Core", pct(e.core_pct), "lb-core") +
+          cell("Mission", pct(e.mission_pct), "lb-mission") +
+          cell("Completed / assigned", coverageText(e), "lb-coverage") +
+          cell("Run date", escapeHTML(e.run_date), "lb-date") + "</tr>";
+      });
+      return html + "</tbody></table>";
+    }
+    function infraTable(entries, label) {
+      var html = '<table class="lb lb-official lb-infra" aria-label="' + escapeHTML(label) + '"><thead><tr>' +
+        '<th scope="col">Model</th><th scope="col">Agent / harness</th>' +
+        '<th scope="col">Completed / assigned</th><th scope="col">Infra-failed tasks</th>' +
+        '<th scope="col">Run date</th></tr></thead><tbody>';
+      entries.forEach(function (e) {
+        html += '<tr class="lb-official-row">' + modelCell(e) +
+          cell("Agent / harness", escapeHTML(plainLabel(e.agent_identifier)), "lb-harness") +
+          cell("Completed / assigned", coverageText(e), "lb-coverage") +
+          cell("Infra-failed tasks", escapeHTML((e.infra_failed_task_ids || []).join(", ")), "lb-infra-tasks") +
+          cell("Run date", escapeHTML(e.run_date), "lb-date") + "</tr>";
+      });
+      return html + "</tbody></table>";
+    }
+    var rows = o.rows || [], infra = o.infra_failures || [], other = o.other_harness_rows || [];
+    var status = String(o.status || "").replace(/_/g, " ");
+    var html = '<section class="lb-official-view" aria-label="Official results">' +
+      "<h3>MakerBench Verified " + escapeHTML(o.suite_version || "") +
+      (status ? " · " + escapeHTML(status) : "") + " · official results</h3>" +
+      '<p class="muted-note">Composite 0–100% = Core pass rate and Mission pass rate, weighted per the suite ' +
+      "manifest, over " + (o.n_core_tasks || 0) + " Core tasks and " + (o.n_mission_challenges || 0) +
+      " Mission Challenges on held-out seeds. 95% CI is a stratified bootstrap over tasks.</p>";
+    html += rows.length ? scoredTable(rows, "Official results", true)
+      : '<p class="muted-note">No fully completed official runs yet.</p>';
+    if (infra.length) {
+      html += '<h3 class="lb-section-label">Infrastructure failures · unscored</h3>' +
+        '<p class="muted-note">These runs did not complete every assigned task because of ' +
+        "infrastructure errors, so they have no composite score.</p>" +
+        infraTable(infra, "Infrastructure failures");
+    }
+    if (other.length) {
+      var scored = other.filter(function (e) { return e.composite_pct != null; });
+      var unscored = other.filter(function (e) { return e.composite_pct == null; });
+      html += '<h3 class="lb-section-label">Other harnesses · not ranked with official rows</h3>' +
+        '<p class="muted-note">Suite runs from other harness classes. They are shown for ' +
+        "reference and never ranked against official rows.</p>";
+      if (scored.length) html += scoredTable(scored, "Other harnesses", false);
+      if (unscored.length) html += infraTable(unscored, "Other harnesses with infrastructure failures");
+    }
+    var noRecord = o.no_suite_record || [];
+    if (noRecord.length) {
+      html += '<h3 class="lb-section-label">Verified rows without a suite record · unscored</h3>' +
+        '<table class="lb lb-official" aria-label="Verified rows without a suite record"><thead><tr>' +
+        '<th scope="col">Model</th><th scope="col">Agent / harness</th></tr></thead><tbody>' +
+        noRecord.map(function (e) {
+          return '<tr class="lb-official-row">' + modelCell(e) +
+            cell("Agent / harness", escapeHTML(plainLabel(e.agent_identifier)), "lb-harness") + "</tr>";
+        }).join("") + "</tbody></table>";
+    }
+    return html + "</section>";
+  }
+
   function statsTrackFor(m) {
     if (LOADED_ARCHIVE_PATH) return null;
     if (!STATS_TAXONOMY || !STATS_TAXONOMY.models || !m || !m.row_id) return null;
@@ -631,6 +751,14 @@
     var models = trackModels.filter(function (m) {
       return modelTier(m) === TIER;
     });
+    if (TIER === "verified" && hasOfficialResults(DATA)) {
+      var official = DATA.official_results;
+      container.innerHTML = officialResultsHTML(official);
+      document.getElementById("lb-note").textContent = (official.rows || []).length + " official rows · " +
+        (official.infra_failures || []).length + " infra failures · " +
+        (official.other_harness_rows || []).length + " other-harness runs";
+      return;
+    }
     if (!models.length) {
       if (TIER === "verified") {
         var vs = DATA.verified_suite || {};
@@ -734,7 +862,7 @@
         (modelTier(m) === "verified" ? '<span class="badge badge-verified" title="Referee-attested held-out split">verified</span>' : '') +
         (m.is_control ? '<span class="badge badge-control">control</span>' : '') +
         (m.is_human_baseline ? '<span class="badge badge-human">human</span>' : '') +
-        seedPolicyBadgeHTML(seedPolicy) + '</td>';
+        seedPolicyBadgeHTML(seedPolicy) + provenanceHTML(m) + '</td>';
       var tip = (tr.n_seeds_total || 0) + ' seeds across ' + coverage(m) + ' families';
       if (tr.overall_mean_stderr != null) tip += ' · stderr ±' + tr.overall_mean_stderr.toFixed(2);
       if (axisCi && axisCi.status === "estimated" && axisCi.low != null && axisCi.high != null) {
@@ -745,14 +873,35 @@
       html += '<td class="cell-overall" data-label="Overall /4" title="' + escapeHTML(tip) + '">' +
         score(tr.overall_mean) + ciBandHTML(axisCi) + '</td>';
       html += '<td data-label="Coverage" class="lb-coverage">' + coverage(m) + ' / ' + fams.length + '</td>';
-      html += labelled(costCell(tr), 'Cost');
-      html += labelled(metricCell(formatDuration(tr.mean_wall_time_s), 'Mean wall-clock runtime', 'unknown'), 'Time');
+      extraCells(m).forEach(function (c) { html += c.html; });
+      return html + '</tr>';
+    }
+    // Cost, time and capability-axis cells. On phones they hide behind the
+    // .lb-more expander so each card leads with model, score, coverage, provenance.
+    function extraCells(m) {
+      var tr = m.tracks[TRACK];
+      var cells = [
+        { label: 'Cost', html: labelled(costCell(tr), 'Cost') },
+        { label: 'Time', html: labelled(metricCell(formatDuration(tr.mean_wall_time_s), 'Mean wall-clock runtime', 'unknown'), 'Time') },
+      ];
       axes.forEach(function (axis) {
         var cell = (tr.capability_profile || {})[axis.id];
-        html += '<td class="lb-axis" data-label="' + escapeHTML(axis.title) + '" title="' + escapeHTML(axis.title) +
-          ': ' + (cell ? cell.n_families || 0 : 0) + ' measured families">' + score(cell && cell.mean_score) + '</td>';
+        cells.push({ label: axis.title, html: '<td class="lb-axis" data-label="' + escapeHTML(axis.title) + '" title="' + escapeHTML(axis.title) +
+          ': ' + (cell ? cell.n_families || 0 : 0) + ' measured families">' + score(cell && cell.mean_score) + '</td>' });
       });
-      return html + '</tr>';
+      cells.forEach(function (c) {
+        c.html = /^<td[^>]*\bclass="/.test(c.html)
+          ? c.html.replace(/^(<td[^>]*?\bclass=")/, '$1lb-extra ')
+          : c.html.replace(/^<td/, '<td class="lb-extra"');
+      });
+      return cells;
+    }
+    function moreDetails(m) {
+      return '<details class="lb-more"><summary>Cost, time and capability axes</summary><dl class="lb-more-list">' +
+        extraCells(m).map(function (c) {
+          return '<div><dt>' + escapeHTML(c.label) + '</dt><dd>' +
+            c.html.replace(/^<td[^>]*>/, '').replace(/<\/td>$/, '') + '</dd></div>';
+        }).join('') + '</dl></details>';
     }
     function heading(label, key, cls) {
       var arrow = SORT.key === key ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '';
@@ -768,12 +917,12 @@
       html += '</tr></thead><tbody>';
       entries.slice().sort(displayOrder).forEach(function (entry) {
         html += row(entry.primary, ranks.get(entry.primary), false);
-        html += '<tr class="lb-detail-row"><td colspan="' + (6 + axes.length) + '">' + familyDetails(entry.primary);
+        html += '<tr class="lb-detail-row"><td colspan="' + (6 + axes.length) + '">' + moreDetails(entry.primary) + familyDetails(entry.primary);
         if (entry.variants.length) {
           html += '<details class="lb-variants"><summary>+' + entry.variants.length + ' variants</summary>';
           entry.variants.forEach(function (m) {
             html += '<table class="lb lb-summary" aria-label="Variant ' + escapeHTML(modelText(m)) + '"><tbody>' + row(m, null, true) +
-              '</tbody></table>' + familyDetails(m);
+              '</tbody></table>' + moreDetails(m) + familyDetails(m);
           });
           html += '</details>';
         }
@@ -812,7 +961,8 @@
       });
     });
     document.getElementById('lb-note').textContent = shownCount + ' models · ' + fams.length +
-      ' families · overall ranking requires at least ' + minimum + ' measured families · variants and family scores expand below each row';
+      ' families · ' + countRegradeVerified(models) + ' of ' + models.length + ' rows public regrade verified' +
+      ' · overall ranking requires at least ' + minimum + ' measured families · variants and family scores expand below each row';
   }
 
   // Compact "3 seeds (n=3) · sd ±0.47 · range 3–4" summary for a cell tooltip.
@@ -882,6 +1032,9 @@
       ciBandHTML: ciBandHTML,
       seedPolicyBadgeHTML: seedPolicyBadgeHTML,
       taxonomyDetailsHTML: taxonomyDetailsHTML,
+      provenanceHTML: provenanceHTML,
+      countRegradeVerified: countRegradeVerified,
+      officialResultsHTML: officialResultsHTML,
       TAXONOMY_META: TAXONOMY_META,
     };
     window.plainLabel = plainLabel;
@@ -2465,7 +2618,7 @@
   function applyData(data) {
     DATA = data;
     if (!TIER_USER_SELECTED) {
-      var hasVerified = (data.models || []).some(function (m) {
+      var hasVerified = hasOfficialResults(data) || (data.models || []).some(function (m) {
         return modelTier(m) === "verified";
       });
       TIER = hasVerified ? "verified" : "self_reported";
