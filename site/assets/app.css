@@ -1819,12 +1819,12 @@ tr.lscape-detail td { background: var(--bg-soft); }
 .fm-title { margin: 0; font-size: 0.82rem; line-height: 1.25; font-weight: 650; }
 .fm-title a { color: var(--text); }
 .fm-tags { margin: 3px 0 4px; display: flex; flex-wrap: wrap; gap: 4px; }
-.fm-tags:empty { display: none; }
-.fm-code, .fm-suite {
+.fm-domain, .fm-suite {
   font-size: 0.66rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border);
   color: var(--text-soft); background: var(--bg-elev); white-space: nowrap;
 }
 .fm-suite { border-style: dashed; }
+.fm-suite.is-in { border-style: solid; }
 .fm-cells { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .fm-cell { display: block; color: var(--text); font-size: 0.74rem; line-height: 1.3; }
 .fm-cell:hover { text-decoration: none; }

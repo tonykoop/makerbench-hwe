@@ -197,6 +197,44 @@ def test_frontier_block_marks_missions_outside_the_verified_suite_and_links_each
     assert sum("not in Verified suite" in c for c in cards) == 2  # MED-UAV-01, THERM-FIX-01
 
 
+def _card_shape(card: str) -> list[str]:
+    """The ordered list of classed elements in a card: its fields, not its values."""
+    return re.findall(r'<(?:h3|p|span|ul|li|a) class="([^"]+)"', card)
+
+
+def test_every_frontier_card_has_the_same_fields_and_they_come_from_data():
+    block = _block("frontier-missions")
+    cards = re.findall(r'<article class="fm-card">(.*?)</article>', block, re.S)
+    assert len(cards) == 5
+    shapes = [[cls.replace(" is-pass", "").replace(" is-fail", "").replace(" is-in", "")
+               for cls in _card_shape(c)] for c in cards]
+    assert all(shape == shapes[0] for shape in shapes), shapes
+    assert shapes[0][:4] == ["fm-title", "fm-tags", "fm-domain", "fm-suite"]
+    manifest = json.loads((ROOT / "suites" / "makerbench_verified_v1.json").read_text())
+    suite_ids = {m["id"] for m in manifest["mission_challenges"]}
+    by_id = {c["challenge_id"]: c for c in _challenges()["challenges"]}
+    for card in cards:
+        cid = re.search(r'href="challenge\.html#([^"/]+)"', card)[1]
+        domain = re.search(r'<span class="fm-domain">([^<]+)</span>', card)[1]
+        assert domain == build_data._humanize_id(by_id[cid]["domain"]) and domain.strip()
+        suite = re.search(r'<span class="fm-suite[^"]*">([^<]+)</span>', card)[1]
+        assert suite == ("in Verified suite" if cid in suite_ids else "not in Verified suite")
+    assert build_data._humanize_id("industrial-iot") == "Industrial IoT"
+
+
+def test_suite_membership_disagreement_fails_the_build():
+    ch = {"challenge_id": "m1", "suite_status": "not_in_verified_suite", "title": "M (M-01)",
+          "entries": [{"entrant_id": "x", "model_id": "X", "verdict": "PASS", "mission_score": 1.0,
+                       "run_conditions": {"tools": "off", "model_declared": "x",
+                                          "confinement": {"mode": "bwrap"}, "seed": 0}}]}
+    import pytest
+
+    with pytest.raises(ValueError, match="disagrees"):
+        build_data.build_frontier_missions({"challenges": [ch]}, suite_ids={"m1"})
+    ok = build_data.build_frontier_missions({"challenges": [ch]}, suite_ids=set())
+    assert ok["missions"][0]["in_verified_suite"] is False
+
+
 def test_frontier_block_states_its_scope_visibly():
     block = _block("frontier-missions")
     scope = re.search(r'<p class="fm-scope"><strong>([^<]+)</strong>', block)[1]

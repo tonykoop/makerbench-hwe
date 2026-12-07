@@ -5221,6 +5221,20 @@ def _mission_name(title: str) -> tuple[str, str]:
     return name, code
 
 
+# Mirrors humanize() in assets/challenge.js so the domain pill reads the same
+# as the challenge page's "Mission Challenge · <domain>" badge.
+_DOMAIN_ACRONYMS = {
+    "bom": "BOM", "cfd": "CFD", "cots": "COTS", "dfm": "DFM", "dxf": "DXF", "ecad": "ECAD",
+    "fea": "FEA", "iot": "IoT", "kicad": "KiCad", "mcad": "MCAD", "pcb": "PCB", "rf": "RF",
+    "uav": "UAV",
+}
+
+
+def _humanize_id(value: str) -> str:
+    words = [w for w in re.split(r"[_-]+", str(value or "")) if w]
+    return " ".join(_DOMAIN_ACRONYMS.get(w.lower(), w.lower().capitalize()) for w in words)
+
+
 def _is_confined_row(entry: dict) -> bool:
     rc = entry.get("run_conditions")
     return (
@@ -5232,12 +5246,33 @@ def _is_confined_row(entry: dict) -> bool:
     )
 
 
-def build_frontier_missions(challenges: dict) -> dict:
+def _in_suite(ch: dict, suite_ids: set[str]) -> bool:
+    """Membership comes from the manifest; the card's own label must agree."""
+    in_manifest = ch.get("challenge_id") in suite_ids
+    card_says_out = ch.get("suite_status") == "not_in_verified_suite"
+    if in_manifest == card_says_out:
+        raise ValueError(
+            f"{ch.get('challenge_id')}: suite_status on the card disagrees with the Verified manifest"
+        )
+    return in_manifest
+
+
+def _verified_mission_ids(manifest_path: Path | None = None) -> set[str]:
+    path = manifest_path or VERIFIED_SUITE_MANIFEST
+    if not path.is_file():
+        return set()
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return {m.get("id") for m in manifest.get("mission_challenges") or [] if m.get("id")}
+
+
+def build_frontier_missions(challenges: dict, suite_ids: set[str] | None = None) -> dict:
     """Per mission x CLI results for the confined, tools-off, model-declared rows.
 
     One cell per (mission, entrant). Missions keep their challenges.json order;
     entrants are sorted by entrant_id so every mission lists them the same way.
     """
+    if suite_ids is None:
+        suite_ids = _verified_mission_ids()
     missions = []
     seeds: set = set()
     splits: set = set()
@@ -5269,7 +5304,8 @@ def build_frontier_missions(challenges: dict) -> dict:
             "challenge_id": ch["challenge_id"],
             "name": name,
             "code": code,
-            "in_verified_suite": ch.get("suite_status") != "not_in_verified_suite",
+            "domain": _humanize_id(ch.get("domain", "")),
+            "in_verified_suite": _in_suite(ch, suite_ids),
             "cells": cells,
         })
     return {
@@ -5387,8 +5423,12 @@ def _prerender_frontier_missions_html(fm: dict) -> str:
     cards = []
     for m in missions:
         cid = m["challenge_id"]
-        code = f'<span class="fm-code">{_esc(m["code"])}</span>' if m.get("code") else ""
-        suite = "" if m["in_verified_suite"] else '<span class="fm-suite">not in Verified suite</span>'
+        # Every card carries the same pills, both from data: the mission domain
+        # (every mission has one; title codes such as "SM-FLAT-01" do not) and
+        # its Verified-suite status.
+        domain = f'<span class="fm-domain">{_esc(m["domain"] or "Mission")}</span>'
+        suite = ('<span class="fm-suite is-in">in Verified suite</span>' if m["in_verified_suite"]
+                 else '<span class="fm-suite">not in Verified suite</span>')
         rows = []
         for c in m["cells"]:
             verdict = str(c.get("verdict") or "").upper()
@@ -5408,7 +5448,7 @@ def _prerender_frontier_missions_html(fm: dict) -> str:
         cards.append(
             f'<article class="fm-card"><h3 class="fm-title">'
             f'<a href="challenge.html#{_esc(quote(cid))}">{_esc(m["name"])}</a></h3>'
-            f'<p class="fm-tags">{code}{suite}</p><ul class="fm-cells">{"".join(rows)}</ul></article>'
+            f'<p class="fm-tags">{domain}{suite}</p><ul class="fm-cells">{"".join(rows)}</ul></article>'
         )
     evidence = fm.get("model_evidence") or {}
     unconfirmed = [k for k, v in evidence.items() if v != "declared_and_reported"]
