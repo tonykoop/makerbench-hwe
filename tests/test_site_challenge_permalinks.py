@@ -61,8 +61,11 @@ def test_every_live_suite_mission_has_a_card():
 
 def test_cards_carry_required_fields():
     for cid, card in _cards().items():
-        for key in ("title", "mission_brief", "budget_cap_usd", "cots_kit", "entries"):
+        for key in ("title", "mission_brief", "cots_kit", "entries"):
             assert key in card, f"{cid} is missing {key}"
+        # A BOM cap is on the card exactly when the mission's challenge.json declares one.
+        spec = json.loads((REPO_ROOT / "challenges" / cid / "challenge.json").read_text(encoding="utf-8"))
+        assert ("budget_cap_usd" in card) == ("budget_cap_usd" in spec), f"{cid}: BOM cap on card vs challenge.json"
         assert isinstance(card["title"], str) and card["title"].strip(), cid
         assert isinstance(card["entries"], list) and isinstance(card.get("verified_entries", []), list), cid
 
@@ -166,14 +169,28 @@ def test_sync_suite_is_a_no_op_on_the_committed_site_and_restores_a_dropped_card
     assert sync_suite_cards(MANIFEST, site_dir=site) == []
     assert target.read_bytes() == CHALLENGES_JSON.read_bytes()
 
+    # Drop the last *live suite* card: sync only restores live suite missions, and the page now
+    # also lists missions outside the suite after them.
+    live = {m["id"] for m in json.loads(MANIFEST.read_text(encoding="utf-8"))["mission_challenges"]
+            if m.get("status") == "live"}
     payload = _payload()
-    dropped = payload["challenges"].pop()
+    index = max(i for i, c in enumerate(payload["challenges"]) if c["challenge_id"] in live)
+    dropped = payload["challenges"].pop(index)
     target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     assert sync_suite_cards(MANIFEST, site_dir=site) == [dropped["challenge_id"]]
-    # The card comes back without runs: sync restores the mission card, never published rows.
-    restored = _payload()
-    restored["challenges"][-1].update(entries=[], verified_entries=[], tiers={"verified": [], "self_reported": []})
+    # The card comes back (appended) without runs: sync restores the mission card, never published rows.
+    restored = payload
+    restored["challenges"].append(
+        {**dropped, "entries": [], "verified_entries": [], "tiers": {"verified": [], "self_reported": []}}
+    )
     assert json.loads(target.read_text(encoding="utf-8")) == restored
+    # A mission outside the suite is never added by a suite sync.
+    payload = _payload()
+    outside = [c for c in payload["challenges"] if c["challenge_id"] not in live]
+    assert outside
+    payload["challenges"] = [c for c in payload["challenges"] if c["challenge_id"] in live]
+    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    assert sync_suite_cards(MANIFEST, site_dir=site) == []
 
 
 def test_card_only_publish_adds_no_runs_and_keeps_published_rows(tmp_path):

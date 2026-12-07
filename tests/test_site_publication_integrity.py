@@ -19,7 +19,14 @@ TEXT_FIELD = re.compile(r'''["']([^"'\n]+)["']\s*:|\b([A-Za-z_$][\w$]*)\s*:''')
 SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
 
 
+# Referee check names that use "rating" in its engineering sense (a motor's rated power, a battery's C rating), matched
+# exactly. They are pass/fail gate checks from a public Referee report, not a subjective score.
+PHYSICAL_RATING_CHECKS = frozenset({"motor_power_within_rating", "battery_current_within_c_rating"})
+
+
 def forbidden_field(key):
+    if key in PHYSICAL_RATING_CHECKS:
+        return False
     # Split camelCase too, so voteCount/eloRating cannot evade the guard.
     normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(key))
     normalized = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", normalized)
@@ -90,3 +97,13 @@ def test_html_policy_prose_is_allowed(tmp_path):
     path.write_text("<p>Elo: withheld by policy.</p><dl><dt>Votes:</dt><dd>not published</dd></dl>"
                     '<script>const rows = {objective_pass_rate: 0.5};</script>', encoding="utf-8")
     audit_file(path)
+
+
+def test_physical_rating_check_exemption_is_exact_and_names_a_real_referee_check():
+    referee = (SITE.parent / "makerbench" / "uav_mission_referee.py").read_text(encoding="utf-8")
+    for key in PHYSICAL_RATING_CHECKS:
+        assert f'"{key}"' in referee, f"{key} is not a UAV Referee check name"
+        audit_json({"gates": {"flight_mission_energy": {"checks": {key: True}}}})
+        for near in (key + "s", key + "2", key.replace("within_", "").replace("c_rating", "rating"), key.upper(), "x_" + key):
+            with pytest.raises(AssertionError, match="Forbidden publication field"):
+                audit_json({"checks": {near: True}})
