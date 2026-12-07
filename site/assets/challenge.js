@@ -116,6 +116,94 @@
     return null;
   }
 
+  /* ---- run conditions ------------------------------------------------------
+   * A row published from a confined run carries a structured run_conditions
+   * record (scripts/publish_confined_run.py). It is rendered as a plain record,
+   * separate from the amber run_conditions_note warnings on older rows. The two
+   * kinds of model evidence are worded differently on purpose: they are not
+   * equal evidence. */
+  var MODEL_EVIDENCE_TEXT = {
+    declared_and_reported: "reported by the CLI on every reply",
+    declared_unconfirmed: "declared; the CLI accepted the id but prints no model name"
+  };
+
+  function hasRunConditions(entry) {
+    var rc = entry && entry.run_conditions;
+    return Boolean(rc && rc.confinement && rc.confinement.replies > 0 &&
+      rc.confinement.verified_replies === rc.confinement.replies && rc.tools === "off" && rc.tool_calls === 0);
+  }
+
+  function turnsText(rc) {
+    var text = rc.passed_on_turn
+      ? "Passed on turn " + rc.passed_on_turn + " of " + rc.max_turns
+      : "Not passed in " + rc.max_turns + " turns (best: turn " + rc.published_turn + ")";
+    var rev = rc.revision_round;
+    if (rev && Array.isArray(rev.attempts)) {
+      var passedAt = 0;
+      rev.attempts.forEach(function (a) { if (!passedAt && a.verdict === "PASS") passedAt = a.attempt; });
+      text += passedAt
+        ? " · revision round passed on attempt " + passedAt
+        : " · revision round not passed in " + rev.attempts.length + " attempts";
+    }
+    return text;
+  }
+
+  function attemptText(label, a) {
+    if (a.status === "no_reply_timeout") return label + ": no reply (model timed out)";
+    if (a.status === "not_built") return label + ": script did not build";
+    return label + ": " + a.verdict + " " + fmt(a.mission_score, "", 2);
+  }
+
+  function modelText(rc) {
+    return "Model " + rc.model_declared + " (" + (MODEL_EVIDENCE_TEXT[rc.model_evidence] || "evidence not recorded") + ")";
+  }
+
+  /* Compact form for a leaderboard row. */
+  function runConditionsRow(entry) {
+    if (!hasRunConditions(entry)) return null;
+    var rc = entry.run_conditions;
+    return el("span", { class: "ch-run-conditions", "data-model-evidence": rc.model_evidence }, [
+      el("span", { class: "ch-run-conditions-line", text: "Confined · tools off · " + turnsText(rc) }),
+      el("span", { class: "ch-run-conditions-line", text: modelText(rc) })
+    ]);
+  }
+
+  /* Full form for the inspector head. */
+  function runConditionsDetail(entry) {
+    if (!hasRunConditions(entry)) return null;
+    var rc = entry.run_conditions;
+    var conf = rc.confinement;
+    var sandbox = "Confined run, tools off: sandbox verified on " + conf.verified_replies + " of " + conf.replies +
+      " model replies, " + rc.tool_calls + " tool calls.";
+    if (conf.calls_without_reply) {
+      sandbox += " " + conf.calls_without_reply + " call timed out with no reply, so it has no record.";
+    }
+    var steps = (rc.turns || []).map(function (t) { return attemptText("Turn " + t.turn, t); });
+    if (rc.revision_round && Array.isArray(rc.revision_round.attempts)) {
+      rc.revision_round.attempts.forEach(function (a) { steps.push(attemptText("Revision attempt " + a.attempt, a)); });
+    }
+    return el("div", { class: "ch-run-conditions ch-run-conditions--detail", "data-model-evidence": rc.model_evidence }, [
+      el("span", { class: "ch-run-conditions-line", text: sandbox }),
+      el("span", { class: "ch-run-conditions-line", text: modelText(rc) + "." }),
+      el("span", { class: "ch-run-conditions-line", text: turnsText(rc) + ". " + steps.join(" · ") + "." }),
+      el("span", {
+        class: "ch-run-conditions-line",
+        text: "One run, public seed " + rc.seed + " (" + rc.split + "). Graded in " + rc.referee_image + "."
+      })
+    ]);
+  }
+
+  /* Headline metrics a mission without bespoke copy can still show, by key. */
+  var GENERIC_TELEMETRY = [
+    ["drift_translation_um", "Target Drift", "µm", 2],
+    ["drift_tilt_arcsec", "Target Tilt", "arcsec", 2],
+    ["motor_mount_temperature_c", "Motor Mount Temp", "°C", 2],
+    ["target_temperature_rise_c", "Target Temp Rise", "°C", 2],
+    ["side_load_deflection_um", "Side-Load Deflection", "µm", 2],
+    ["mass_g", "Part Mass", "g", 0],
+    ["min_wall_mm", "Min Wall", "mm", 2]
+  ];
+
   /* Copy for a mission with no bespoke entry below: everything shown comes from
    * the mission's public challenge.json fields published in challenges.json. */
   function genericMeta(ch) {
@@ -158,7 +246,11 @@
       },
       tabs: [{ id: "overview_png", label: "Overview" }],
       defaultTab: "overview_png",
-      extraTelemetry: function () { return []; }
+      extraTelemetry: function (m) {
+        return GENERIC_TELEMETRY.filter(function (row) { return m[row[0]] != null; }).map(function (row) {
+          return { label: row[1], val: fmt(m[row[0]], row[2], row[3]) };
+        });
+      }
     };
   }
 
@@ -521,7 +613,8 @@
         el("strong", { text: entry.entrant_id + " " }),
         verdictPill(entry.verdict),
         el("span", { class: "muted-note", text: "  ·  " + (entry.model_id || "") }),
-        entry.run_conditions_note ? el("p", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null
+        entry.run_conditions_note ? el("p", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null,
+        runConditionsDetail(entry)
       ]),
       el("div", { class: "ch-tabs", role: "tablist" }, tabs.map(function (t) {
         var hasAsset = Boolean(resolveAsset(t));
@@ -583,7 +676,9 @@
     } else {
       frame.appendChild(el("p", {
         class: "muted-note",
-        text: "Run the Docker Referee on this entrant to populate physics proof renders."
+        text: hasRunConditions(entry)
+          ? "No proof render or replay is published for this run. The Referee report for this mission carries metrics only; they are listed below."
+          : "Run the Docker Referee on this entrant to populate physics proof renders."
       }));
     }
     host.appendChild(frame);
@@ -614,7 +709,9 @@
     } else if (entry.verdict === "PASS") {
       host.appendChild(el("div", {
         class: "ch-pass-box",
-        text: "All " + meta.gates.length + " Referee gates passed offline inside makerbench-referee:latest (--network=none)."
+        text: hasRunConditions(entry)
+          ? "All " + meta.gates.length + " Referee gates passed. Graded offline (--network=none) in " + entry.run_conditions.referee_image + "."
+          : "All " + meta.gates.length + " Referee gates passed offline inside makerbench-referee:latest (--network=none)."
       }));
     }
     return chosen;
@@ -686,6 +783,12 @@
     if (titleEl) titleEl.textContent = ch.title;
     var badgeEl = document.getElementById("ch-badge-primary");
     if (badgeEl) badgeEl.textContent = meta.badge;
+    var suiteEl = document.getElementById("ch-badge-suite");
+    if (suiteEl) {
+      // Set by the publisher for every mission the Verified suite manifest does not list as live.
+      suiteEl.hidden = ch.suite_status !== "not_in_verified_suite";
+      suiteEl.textContent = "Not part of the MakerBench-Verified v1.0 release-candidate suite";
+    }
     var runsEl = document.getElementById("ch-badge-runs");
     if (runsEl) {
       var runParts = [];
@@ -757,7 +860,8 @@
           el("strong", { text: entry.entrant_id }),
           el("br"),
           el("span", { class: "muted-note", text: entry.model_id || "" }),
-          entry.run_conditions_note ? el("span", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null
+          entry.run_conditions_note ? el("span", { class: "ch-conditions-note", text: entry.run_conditions_note }) : null,
+          runConditionsRow(entry)
         ]),
         el("td", {}, [verdictPill(entry.verdict)]),
         el("td", { text: fmt(entry.mission_score, "", 1) }),

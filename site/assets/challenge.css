@@ -216,6 +216,30 @@
 }
 
 /* Run-conditions note on a leaderboard row or inspector head (unequal entrant conditions). */
+/* Run-conditions record on confined rows: a plain record, not a warning (no amber). */
+.ch-run-conditions {
+  display: block;
+  margin: 0.35rem 0 0;
+  padding: 0.3rem 0.5rem;
+  max-width: 34rem;
+  border-left: 3px solid #0284c7;
+  text-align: left;
+  background: rgba(2, 132, 199, 0.08);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+}
+.ch-run-conditions--detail { max-width: 46rem; }
+.ch-run-conditions-line { display: block; overflow-wrap: anywhere; }
+.ch-pill--suite {
+  border-style: dashed;
+  color: var(--text);
+  white-space: normal;
+}
+.ch-pill--suite[hidden] { display: none; }
+
 .ch-conditions-note {
   display: block;
   margin: 0.35rem 0 0;
