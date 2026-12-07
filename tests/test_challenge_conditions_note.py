@@ -26,6 +26,8 @@ CLAUDE_RERUN_PASSED_ROWS = {
     ("wall_mount_gateway_strain_relief", "claude-code"),
 }
 CLAUDE_ROWS = CLAUDE_RERUN_FAILED_ROWS | CLAUDE_RERUN_PASSED_ROWS
+OTHER_UNVERIFIED_ROWS = set(acc.UNVERIFIED_OTHER_ROWS)
+REFERENCE_ENTRANTS = {"reference-baseline-v0.1", "reference-coupled-v0.1"}
 
 
 def _baseline_ref(key: tuple[str, str]) -> str:
@@ -46,7 +48,8 @@ def test_published_codex_rows_carry_the_note():
 
 
 def test_the_two_kinds_of_note_go_to_the_right_rows_and_say_only_what_is_known():
-    assert set(acc.NOTES) == CODEX_CLI_ROWS | ASTRA_ROWS | CLAUDE_ROWS and len(ASTRA_ROWS) == 5
+    assert set(acc.NOTES) == CODEX_CLI_ROWS | ASTRA_ROWS | CLAUDE_ROWS | OTHER_UNVERIFIED_ROWS
+    assert len(ASTRA_ROWS) == 5
     payload = json.loads(CHALLENGES_JSON.read_text(encoding="utf-8"))
     for key in CODEX_CLI_ROWS:
         note = _row(payload, *key)[acc.NOTE_KEY]
@@ -82,6 +85,27 @@ def test_pre_confinement_claude_rows_say_what_the_confined_rerun_did():
         assert note == acc.PRE_CONFINEMENT_RERUN_PASSED_NOTE != acc.PRE_CONFINEMENT_RERUN_DID_NOT_PASS_NOTE
         assert "passed on turn 1 with a score of 100, the same verdict and score as this row" in note
         assert "did not pass" not in note and "replaced" not in note
+
+
+def test_every_pre_confinement_model_row_carries_a_note_whatever_the_vendor():
+    """No vendor is singled out: every model row published without a launch record is marked."""
+    payload = json.loads(CHALLENGES_JSON.read_text(encoding="utf-8"))
+    assert len(OTHER_UNVERIFIED_ROWS) == 14
+    for key in OTHER_UNVERIFIED_ROWS:
+        note = _row(payload, *key)[acc.NOTE_KEY]
+        assert note == acc.PRE_CONFINEMENT_UNRECORDED_NOTE
+        assert note.startswith("Run conditions not verified") and "was not recorded" in note
+        lowered = note.lower()
+        assert not any(word in lowered for word in ("host", "shell", "filesystem", "unequal", "tools", "harness"))
+    unmarked = {
+        (c["challenge_id"], e["entrant_id"])
+        for c in payload["challenges"]
+        for e in c.get("entries", [])
+        if acc.NOTE_KEY not in e
+    }
+    # Only reference rows (not model runs) may be unmarked today; a new row must either carry a
+    # confinement record or be added here deliberately.
+    assert {entrant for _, entrant in unmarked} <= REFERENCE_ENTRANTS, unmarked
 
 
 def test_no_other_row_carries_a_note():
