@@ -70,7 +70,10 @@ for obj in mesh_objs:
 bpy.context.view_layer.objects.active = mesh_objs[0]
 
 try:
-    bpy.ops.export_mesh.stl(filepath=stl_out, use_selection=True)
+    if hasattr(bpy.ops.wm, "stl_export"):
+        bpy.ops.wm.stl_export(filepath=stl_out, export_selected_objects=True)
+    else:
+        bpy.ops.export_mesh.stl(filepath=stl_out, use_selection=True)
 except Exception as exc:  # noqa: BLE001
     print(f"BLENDER_DRIVER_ERROR: STL export failed: {exc!r}")
     sys.exit(5)
