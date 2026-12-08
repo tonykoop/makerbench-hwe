@@ -9,7 +9,6 @@ scoreable, then returns a single weighted percentage plus per-rule evidence.
 from __future__ import annotations
 
 import hashlib
-import importlib.metadata
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -20,6 +19,9 @@ import xml.etree.ElementTree as ET
 SCHEMA_VERSION = "makerbench-core-dfm-score-v1"
 PROFILE = "portable-dfm-v1"
 SCORE_ALGORITHM = "weighted_pass_fraction_v1"
+# Frozen core release cited as makerbench-core==0.1.0 (docs/MAKERBENCH_CORE.md).
+# Independent of the makerbench-hwe package version; change only with a core release.
+MAKERBENCH_CORE_VERSION = "0.1.0"
 SUPPORTED_FORMATS = {
     ".step": "step",
     ".stp": "step",
@@ -458,9 +460,6 @@ def _yes_no(value: bool) -> str:
 
 
 def _package_version() -> str:
-    for package_name in ("makerbench-hwe", "makerbench-core", "makerbench"):
-        try:
-            return importlib.metadata.version(package_name)
-        except importlib.metadata.PackageNotFoundError:
-            continue
-    return "0.1.0"
+    # The core score has its own frozen version. It used to borrow the installed
+    # makerbench-hwe version, so a package release relabelled every core score.
+    return MAKERBENCH_CORE_VERSION
