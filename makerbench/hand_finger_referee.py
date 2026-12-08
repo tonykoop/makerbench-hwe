@@ -236,7 +236,6 @@ class GraspSpec(_Strict):
     pinch_pull_factor: float = Field(gt=0.0)
     pinch_max_slip_mm: float = Field(gt=0.0)
     min_success_rate: float = Field(gt=0.0, le=1.0)
-    route_crosscheck_tolerance_mm: float = Field(gt=0.0)
     moment_crosscheck_tolerance_mm: float = Field(gt=0.0)
     objects: list[GraspObject] = Field(min_length=1)
 
@@ -252,6 +251,7 @@ class StructureSpec(_Strict):
     support_margin_mm: float = Field(ge=0.0)
     fea_pose_index: int = Field(ge=0, le=2)
     max_displacement_mm: float = Field(gt=0.0)
+    stress_percentile: float = Field(gt=50.0, le=100.0)
 
 
 class ObjectRange(_Strict):
@@ -1676,6 +1676,16 @@ def crosscheck_route_with_mujoco(spec: HandSpec, design: FingerDesign, meshes: M
     return {"poses": n, "max_length_diff_mm": round(worst_len, 4), "max_moment_arm_diff_mm": round(worst_mom, 4)}
 
 
+def route_crosscheck_agrees(spec: HandSpec, cc: Mapping[str, Any]) -> bool:
+    """The MuJoCo tendon and the route model agree when their moment arms agree at every pose.
+
+    The forces on the joints come from the moment arms. A constant length offset with equal
+    moment arms (MuJoCo adding whole loops round a pulley the tendon only just touches) does
+    not change any force, so the length difference is reported, not graded.
+    """
+    return float(cc["max_moment_arm_diff_mm"]) <= spec.grasp.moment_crosscheck_tolerance_mm
+
+
 def run_grasp_trial(
     spec: HandSpec,
     design: FingerDesign,
@@ -1808,13 +1818,11 @@ def grade_grasp(
     except RouteError as exc:
         return failed_gate(GATE_GRASP, f"the route cannot be laid for the MuJoCo model: {exc}")
     metrics["mujoco_route_crosscheck"] = cc
-    checks["mujoco_route_agrees"] = (
-        cc["max_length_diff_mm"] <= g.route_crosscheck_tolerance_mm and cc["max_moment_arm_diff_mm"] <= g.moment_crosscheck_tolerance_mm
-    )
+    checks["mujoco_route_agrees"] = route_crosscheck_agrees(spec, cc)
     if not checks["mujoco_route_agrees"]:
         failures.append(
-            f"FAIL: the MuJoCo spatial tendon and the route model disagree (length {cc['max_length_diff_mm']} mm, moment arm "
-            f"{cc['max_moment_arm_diff_mm']} mm): the route is ambiguous (for example a pulley the tendon can leave)"
+            f"FAIL: the MuJoCo spatial tendon and the route model give different moment arms "
+            f"({cc['max_moment_arm_diff_mm']} mm): the route is ambiguous (for example a pulley the tendon can leave)"
         )
         return _finish_gate(GATE_GRASP, checks, metrics, failures)
     trials = []
@@ -1954,10 +1962,10 @@ def mesh_part_for_fea(part: PartMesh, size_mm: float, timeout_s: float) -> Any:
             raise ValueError(f"{part.name} could not be meshed: {(res.stderr or res.stdout)[-300:]}")
         data = json.loads(out.read_text(encoding="utf-8"))
     tags, coords, flat = data["tags"], data["coords"], data["tets"]
-    tets = [tuple(flat[j : j + 4]) for j in range(0, len(flat), 4)]
+    nodes = {t: (coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]) for i, t in enumerate(tags)}
+    tets = clean_tets(nodes, [tuple(flat[j : j + 4]) for j in range(0, len(flat), 4)])
     if not tets:
         raise ValueError(f"gmsh produced no tetrahedra for {part.name}")
-    nodes = {t: (coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]) for i, t in enumerate(tags)}
     used = {n for t in tets for n in t}
     return promote_to_quadratic(TetMesh(nodes={k: v for k, v in nodes.items() if k in used}, elements=tets))
 
@@ -2042,9 +2050,7 @@ def solve_phalanx_fea(
     vm = res.get("von_mises_mpa") or {}
     if not vm:
         raise RuntimeError(f"CalculiX returned no stresses for {body}")
-    fixed_set = set(int(v) for v in fixed)
-    free_vm = [v for nid, v in vm.items() if nid not in fixed_set]
-    max_vm = max(free_vm) if free_vm else max(vm.values())
+    peak = peak_stress(vm, {int(v) for v in fixed}, spec.structure.stress_percentile)
     max_disp = float(max((res.get("displacement_mm") or {0: 0.0}).values()))
     if not math.isfinite(max_disp) or max_disp > st.max_displacement_mm:
         # A piece of the part is not held by the support (a floating piece or a mechanism):
@@ -2058,9 +2064,48 @@ def solve_phalanx_fea(
         "nodes": len(mesh.nodes),
         "fixed_nodes": len(fixed),
         "point_loads": applied,
-        "max_von_mises_mpa": round(float(max_vm), 4),
+        "max_von_mises_mpa": round(peak["graded_mpa"], 4),
+        "single_node_max_von_mises_mpa": round(peak["max_mpa"], 4),
+        "stress_basis": peak["basis"],
         "max_displacement_mm": round(float(max((res.get("displacement_mm") or {0: 0.0}).values())), 5),
     }
+
+
+def peak_stress(vm_by_node: Mapping[int, float], fixed: set, percentile: float) -> dict[str, Any]:
+    """The stress the structure gate grades: a high percentile of the nodal von Mises stress
+    outside the supported nodes, so one singular node at a sharp re-entrant corner does not
+    decide the gate on its own. The single highest node is reported beside it."""
+    import numpy as np
+
+    free = np.array([v for nid, v in vm_by_node.items() if nid not in fixed], dtype=float)
+    if free.size == 0:
+        free = np.array(list(vm_by_node.values()), dtype=float)
+    return {
+        "graded_mpa": float(np.percentile(free, percentile)),
+        "max_mpa": float(free.max()),
+        "basis": f"{percentile:g}th percentile of nodal von Mises outside the supported nodes",
+    }
+
+
+def clean_tets(nodes: Mapping[int, Sequence[float]], tets: Sequence[Sequence[int]], min_quality: float = 1e-3) -> list[tuple[int, ...]]:
+    """Orient every linear tet positively and drop near-flat slivers, so CalculiX never sees a
+    non-positive Jacobian from a mesher sliver.
+
+    Quality is 6*sqrt(2)*V / l_rms^3 (1 for a regular tet, 0 for a flat one). Slivers below
+    ``min_quality`` carry no stiffness worth having; they come from thin CAD facets.
+    """
+    import numpy as np
+
+    out = []
+    for t in tets:
+        p = [np.asarray(nodes[n], dtype=float) for n in t[:4]]
+        vol = float(np.dot(p[1] - p[0], np.cross(p[2] - p[0], p[3] - p[0]))) / 6.0
+        edges = [p[i] - p[j] for i in range(4) for j in range(i + 1, 4)]
+        l_rms = math.sqrt(sum(float(np.dot(e, e)) for e in edges) / 6.0)
+        if l_rms <= 0.0 or 6.0 * math.sqrt(2.0) * abs(vol) / l_rms**3 < min_quality:
+            continue
+        out.append(tuple(t[:4]) if vol > 0 else (t[0], t[2], t[1], t[3]))
+    return out
 
 
 PhalanxSolver = Callable[[HandSpec, str, Path, FingerDesign, PhalanxMaterial, Mapping[str, Any]], Mapping[str, Any]]
