@@ -147,3 +147,13 @@ def test_docs_pin_reproducibility_and_external_leaderboard_integration():
         "score_file(Path(artifact_path))",
     ):
         assert phrase in doc
+
+
+def test_core_version_does_not_follow_the_package_version(monkeypatch):
+    """A makerbench-hwe release must not relabel frozen core scores (makerbench-core==0.1.0)."""
+    import importlib.metadata
+
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "9.9.9")
+    payload = score_file(STEP).to_dict()
+    assert payload["makerbench_core_version"] == "0.1.0"
+    assert payload["reproducibility"]["version_pin"] == "makerbench-core==0.1.0"

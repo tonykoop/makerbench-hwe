@@ -54,4 +54,6 @@ def test_installed_package_version_matches_metadata_not_legacy(tmp_path, distrib
     # Exclude site-packages too: an installed checkout must not mask legacy-only fixtures.
     result = subprocess.run([sys.executable, "-I", "-S", "-c", code], cwd=tmp_path,
                             check=True, capture_output=True, text=True)
-    assert json.loads(result.stdout) == [version] * 4
+    # Package, runtime and provenance follow this distribution's metadata. The frozen
+    # makerbench-core score keeps its own version (makerbench-core==0.1.0) on purpose.
+    assert json.loads(result.stdout) == [version] * 3 + ["0.1.0"]
