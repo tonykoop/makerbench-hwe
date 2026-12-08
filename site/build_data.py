@@ -5994,8 +5994,8 @@ def _run_not_final_html(manifest: dict, n_verified: int, fm: dict) -> str:
                   if ref.get("freeze_requires_pinned_digest") else "")
         items.append(
             f'<li><strong>Referee image not pinned</strong>: the manifest names '
-            f'<code>{_esc(ref.get("image", ""))}</code> with <code>pinned_digest: null</code>, and there is '
-            f'no tagged release yet. A later, owner-approved step tags a release and pins the digest; until then '
+            f'<code>{_esc(ref.get("image", ""))}</code> with <code>pinned_digest: null</code>, pending a '
+            f'digest-pin follow-up PR after the release image is published. Until then '
             f'this guide builds the image locally from <code>docker/referee/Dockerfile</code>, and swapping in the '
             f'tag or digest is a one-line change to <code>IMAGE=</code>.{freeze}</li>')
     budget = manifest.get("budget_targets") or {}

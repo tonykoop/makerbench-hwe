@@ -211,7 +211,7 @@ def test_not_final_box_states_the_pinned_digest_status_from_the_manifest():
     ref = manifest["referee_container"]
     if ref.get("pinned_digest") is None:
         assert "Referee image not pinned" in box and "<code>pinned_digest: null</code>" in box
-        assert "no tagged release yet" in box
+        assert "digest-pin" in box
     else:
         assert ref["pinned_digest"] in box and "Referee image pinned" in box
     assert manifest["status"].replace("_", " ") in box and manifest["suite_version"] in box
