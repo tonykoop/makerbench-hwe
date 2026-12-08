@@ -810,7 +810,9 @@ def test_live_canned_modes_match_calculix(name: str, designs: dict[str, Path]) -
     want, _ = mr.pick_bending_modes(spec, _modal_from_rows(spec, CANNED_MODES[name]))
     assert len(got) == 3
     for g, w in zip(got, want):
-        assert abs(cents(g["frequency_hz"], w["frequency_hz"])) <= 2.0
+        # 3 cents: the Referee image's gmsh meshes the same STL a little differently from a
+        # local gmsh (measured up to 2.3 cents); still far inside the 10 / 20 / 30 cent tolerances.
+        assert abs(cents(g["frequency_hz"], w["frequency_hz"])) <= 3.0
         assert len(g["node_x_mm"]) == len(w["node_x_mm"])
     for a, b in zip(got[0]["node_x_mm"], want[0]["node_x_mm"]):
         assert a == pytest.approx(b, abs=0.5)
