@@ -417,8 +417,10 @@ def _trimesh(tris: Any) -> Any:
 
 
 def body_count(tris: Any) -> int:
-    """Connected bodies in a triangle soup (vertices merged)."""
-    return len(_trimesh(tris).split(only_watertight=False))
+    """Connected bodies in a triangle soup (vertices merged), split without repair (#1197)."""
+    from .geometry import split_bodies
+
+    return len(split_bodies(_trimesh(tris)))
 
 
 # Adjacent facets that turn back on each other by more than this are a fold: the surface
