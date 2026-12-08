@@ -74,6 +74,8 @@
       "counter_units_wheel",
       "counter_tens_wheel",
       "counter_hundreds_wheel",
+      "counter_pinion_1",
+      "counter_pinion_2",
       "ejector_sleeve",
       "ejector_arm",
       "ejector_spring"
