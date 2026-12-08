@@ -42,7 +42,7 @@ inspect = [
 ]
 mechanism = [
     "mujoco>=3.2,<5.0",
-    "pillow>=10.0,<12.0",
+    "pillow>=10.0,<13.0",
     "matplotlib>=3.9,<4.0",
 ]
 
