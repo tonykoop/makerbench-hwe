@@ -39,6 +39,7 @@ from makerbench.verified_split import (  # noqa: E402
     normalize_evidence_basis,
     verify_attestation_report,
 )
+from makerbench.qualifying_performance import qualifying_performance  # noqa: E402
 from makerbench.visual_replay import (  # noqa: E402
     build_visual_replay_packet,
     render_visual_replay_gif,
@@ -104,8 +105,30 @@ def entry_pareto(entry: dict[str, Any]) -> float | None:
     return None
 
 
-def rank_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort PASS first, then highest Mission Score; break ties on Pareto Efficiency.
+def _qualifying_keys(challenge_id: str, group: list[dict[str, Any]]) -> list[tuple[float, ...]]:
+    """Comparable public runs share an instance, turn budget and referee."""
+    keys = []
+    contexts = set()
+    for entry in group:
+        conditions = entry.get("run_conditions") or {}
+        if conditions.get("split") != "public-dev" or conditions.get("seed") is None or not conditions.get("referee_image") or not conditions.get("max_turns"):
+            return []
+        contexts.add((conditions["seed"], conditions["referee_image"], conditions["max_turns"]))
+        score = qualifying_performance(challenge_id, entry)
+        if score is None or len(contexts) != 1:
+            return []
+        if "worst_margin_ratio" in score:
+            keys.append((-score["worst_margin_ratio"], score["total_mass_g"]))
+        else:
+            keys.append((score["structure_mass_kg"],))
+    return keys
+
+
+def rank_entries(entries: list[dict[str, Any]], *, challenge_id: str = "") -> list[dict[str, Any]]:
+    """Sort by verdict and Mission Score, then the applicable tie-break.
+
+    Comparable qualifying RUGGED and MAST public runs use the engineering
+    objective. Mixed or missing run conditions preserve their order.
 
     The Pareto tie-break applies only when every entry in a tied group has a
     recorded score. A group with any missing score keeps its existing order, so a
@@ -123,7 +146,11 @@ def rank_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             j += 1
         group = ordered[i:j]
         scores = [entry_pareto(e) for e in group]
-        if len(group) > 1 and all(s is not None for s in scores):
+        if challenge_id in {"rugged_01_drop_vs_heat", "mast_01_weather_mast"} and group[0].get("verdict") == "PASS":
+            keys = _qualifying_keys(challenge_id, group)
+            if keys:
+                group = [entry for _, entry in sorted(zip(keys, group), key=lambda pair: pair[0])]
+        elif len(group) > 1 and all(s is not None for s in scores):
             group = sorted(group, key=lambda e: -(entry_pareto(e) or 0.0))
         ranked.extend(group)
         i = j
@@ -655,7 +682,7 @@ def publish_report(
             if e.get("entrant_id") != eid and e.get("reporting_tier") != "verified"
         ]
         entries.append(row)
-        ch_entry["entries"] = rank_entries(entries)
+        ch_entry["entries"] = rank_entries(entries, challenge_id=cid)
 
     _set_tiers(ch_entry)
     _write_site_payload(out_path, payload)

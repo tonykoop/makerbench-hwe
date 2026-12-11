@@ -291,6 +291,16 @@
   }
 
   function challengeMeta(ch) {
+    if (ch.challenge_id === "rugged_01_drop_vs_heat" || ch.challenge_id === "mast_01_weather_mast") {
+      var meta = genericMeta(ch);
+      var rugged = ch.challenge_id === "rugged_01_drop_vs_heat";
+      meta.col6 = rugged ? "Worst margin (higher is better)" : "Structure mass (lower is better)";
+      meta.val6 = function (m, entry) {
+        if (entry.verdict !== "PASS" || entry.reporting_tier === "verified") return "—";
+        return rugged ? fmt((m.engineering_score || {}).value, "×", 3) : fmt(m.structure_mass_kg, "kg", 2);
+      };
+      return meta;
+    }
     if (ch.challenge_id === "medical_headwind_delivery_uav") {
       return {
         badge: "Flagship Mission · Selectable-COTS Multi-Leg UAV",
