@@ -436,10 +436,14 @@ def validate_run_conditions(conditions: dict[str, Any], report: dict[str, Any]) 
             attempts = [_attempt(a, "attempt", "revision_round.attempts") for a in revision.get("attempts") or []]
             if not attempts or [a["attempt"] for a in attempts] != list(range(1, len(attempts) + 1)):
                 raise ValueError("run_conditions.revision_round.attempts must list attempts 1..n in order")
-            if passed is None or any(a["status"] != "graded" for a in attempts):
-                raise ValueError("run_conditions.revision_round: a run revision round needs a passed design and graded attempts")
-            # Same choice as the harness: a passing attempt first, then the highest score.
-            best = max(attempts, key=lambda a: (a["verdict"] == "PASS", a["mission_score"]))
+            graded = [a for a in attempts if a["status"] == "graded"]
+            if passed is None or not graded:
+                raise ValueError("run_conditions.revision_round: a run revision needs a passed design and a graded attempt")
+            timeouts = sum(a["status"] == "no_reply_timeout" for a in [*turns, *attempts])
+            if timeouts > counts["calls_without_reply"]:
+                raise ValueError("run_conditions: design and revision timeouts exceed calls_without_reply")
+            # Same choice as the harness: a passing attempt first, then the highest scored attempt.
+            best = max(graded, key=lambda a: (a["verdict"] == "PASS", a["mission_score"]))
             out["revision_round"] = {
                 "status": "run", "verdict": best["verdict"], "mission_score": best["mission_score"], "attempts": attempts,
             }
@@ -507,9 +511,10 @@ def _revision_evidence(
         raise ValueError("a qualifying revision needs the selected --revision-report")
     attempts = record["attempts"]
     design_replies = sum(turn["status"] != "no_reply_timeout" for turn in conditions["turns"])
-    if (len(attempts) > 2 or any(a["verdict"] == "PASS" for a in attempts[:-1])
-            or any(not 0 <= a["mission_score"] <= 100 for a in attempts)
-            or design_replies + len(attempts) != conditions["confinement"]["verified_replies"]
+    revision_replies = sum(a["status"] != "no_reply_timeout" for a in attempts)
+    if (len(attempts) > 2 or any(a.get("verdict") == "PASS" for a in attempts[:-1])
+            or any(not 0 <= a["mission_score"] <= 100 for a in attempts if a["status"] == "graded")
+            or design_replies + revision_replies != conditions["confinement"]["verified_replies"]
             or design.get("verdict") != "PASS" or conditions["published_turn"] != conditions["passed_on_turn"]):
         raise ValueError("invalid attempt history for a required revision")
     revision = json.loads(Path(revision_path).read_text(encoding="utf-8"))
