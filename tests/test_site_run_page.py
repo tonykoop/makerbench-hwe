@@ -220,6 +220,10 @@ def test_not_final_box_states_the_pinned_digest_status_from_the_manifest():
     assert manifest["status"].replace("_", " ") in box and manifest["suite_version"] in box
 
     payload = {"leaderboard_tiers": {"verified": {"n_models": 0}}}
+    unpinned = dict(manifest, referee_container=dict(ref, pinned_digest=None))
+    unpinned_blocks = build_data.run_page_blocks(payload, manifest=unpinned, challenges={}, pyproject={}, citation=None)
+    assert unpinned_blocks["run-image-ref"] == ref["image"]
+    assert "pulls the tag" in unpinned_blocks["run-not-final"]
     pinned = dict(manifest, referee_container=dict(ref, image="ghcr.io/x/referee:v1.0.0",
                                                     pinned_digest="sha256:" + "a" * 64),
                   status="frozen", suite_version="1.0.0")

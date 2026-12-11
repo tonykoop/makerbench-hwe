@@ -5995,9 +5995,7 @@ def _run_not_final_html(manifest: dict, n_verified: int, fm: dict) -> str:
         items.append(
             f'<li><strong>Referee image not pinned</strong>: the manifest names '
             f'<code>{_esc(ref.get("image", ""))}</code> with <code>pinned_digest: null</code>, pending a '
-            f'digest-pin follow-up PR after the release image is published. Until then '
-            f'this guide builds the image locally from <code>docker/referee/Dockerfile</code>, and swapping in the '
-            f'tag or digest is a one-line change to <code>IMAGE=</code>.{freeze}</li>')
+            f'digest-pin follow-up. The evaluator guide pulls the tag, which can change over time.{freeze}</li>')
     budget = manifest.get("budget_targets") or {}
     if budget.get("status") and budget.get("status") != "measured":
         items.append(
