@@ -36,6 +36,13 @@ def load_verified_v1_manifest(path: Path | None = None) -> dict[str, Any]:
     return data
 
 
+def verified_v1_referee_image() -> str:
+    """Return the pull reference declared by the Verified v1 manifest."""
+    ref = load_verified_v1_manifest()["referee_container"]
+    digest = ref.get("pinned_digest")
+    return f"{ref['image']}@{digest}" if digest else ref["image"]
+
+
 def resolve_verified_v1_saturation_evidence_path(
     manifest_path: Path | None = None,
     manifest: Mapping[str, Any] | None = None,

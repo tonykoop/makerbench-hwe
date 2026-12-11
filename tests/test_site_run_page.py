@@ -40,7 +40,7 @@ VERIFIED_COMMANDS = {
     "smoke-demo": "makerbench reproduce-demo (makerbench/cli.py)",
     "smoke-arena": "QUICKSTART rung 1, run by .github/workflows/quickstart-smoke.yml",
     "smoke-eval": "makerbench-eval --model stub (makerbench/eval_suite.py, pyproject console script)",
-    "ref-build": "scripts/run_referee_docker.sh build + check-env (docker/referee/Dockerfile, local tag)",
+    "ref-pull": "docker pull by manifest digest + scripts/run_referee_docker.sh check-env",
     "ref-check": "scripts/run_referee_docker.sh eval-script on the stub candidate from smoke-eval",
     "inspect-mock": "inspect eval on makerbench/adapters/inspect_ai.py with Inspect's mockllm",
     "core-baseline": "makerbench run with agents/baseline_agent.py (no API key)",
@@ -134,7 +134,7 @@ def test_three_paths_are_present_in_order_and_separate():
     smoke_cmds = {b["cmd"] for b in _command_blocks(smoke)}
     public_cmds = {b["cmd"] for b in _command_blocks(public)}
     assert smoke_cmds == {"smoke-install", "smoke-demo", "smoke-arena", "smoke-eval"}
-    assert {"ref-build", "ref-check", "eval-cli", "inspect-mock", "inspect-real", "core-baseline",
+    assert {"ref-pull", "ref-check", "eval-cli", "inspect-mock", "inspect-real", "core-baseline",
             "core-real"} == public_cmds
     # The smoke path never needs Docker, a model or a key; the official path has no commands.
     assert "$IMAGE" not in smoke and "docker" not in " ".join(b["text"] for b in _command_blocks(smoke))
@@ -174,7 +174,10 @@ def test_commands_match_the_code_they_call():
     assert "bash scripts/run_referee_docker.sh" in text
     assert re.search(r"(?<!bash )scripts/run_referee_docker\.sh", text) is None
     # One-line image swap: IMAGE is assigned once and every Referee call uses it.
-    assert text.count("IMAGE=makerbench-referee:local") == 1
+    ref = _manifest()["referee_container"]
+    pull_ref = f"{ref['image']}@{ref['pinned_digest']}"
+    assert text.count(f"IMAGE={pull_ref}\ndocker pull \"$IMAGE\"") == 1
+    assert pull_ref in (ROOT / "docs/LAB_SUBMISSION_PROTOCOL.md").read_text()
     assert text.count('"$IMAGE"') >= 5
 
 
@@ -217,6 +220,10 @@ def test_not_final_box_states_the_pinned_digest_status_from_the_manifest():
     assert manifest["status"].replace("_", " ") in box and manifest["suite_version"] in box
 
     payload = {"leaderboard_tiers": {"verified": {"n_models": 0}}}
+    unpinned = dict(manifest, referee_container=dict(ref, pinned_digest=None))
+    unpinned_blocks = build_data.run_page_blocks(payload, manifest=unpinned, challenges={}, pyproject={}, citation=None)
+    assert unpinned_blocks["run-image-ref"] == ref["image"]
+    assert "pulls the tag" in unpinned_blocks["run-not-final"]
     pinned = dict(manifest, referee_container=dict(ref, image="ghcr.io/x/referee:v1.0.0",
                                                     pinned_digest="sha256:" + "a" * 64),
                   status="frozen", suite_version="1.0.0")
