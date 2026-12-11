@@ -522,6 +522,12 @@ def served_site(tmp_path_factory):
     # run-less copy of a real, publisher-generated card.
     rf = next(c for c in payload["challenges"] if c["challenge_id"] == "rf_antenna_keepout_enclosure")
     rf.update(entries=[], verified_entries=[], tiers={"verified": [], "self_reported": []})
+    payload["challenges"].append({
+        "challenge_id": "rugged_01_drop_vs_heat", "title": "Rugged fixture", "domain": "shock-thermal",
+        "entries": [{"entrant_id": "fixture", "reporting_tier": "self_reported", "verdict": "PASS",
+                     "mission_score": 100, "headline_metrics": {"engineering_score": {"value": 1.109}}}],
+        "verified_entries": [],
+    })
     markup = '<img src=x onerror="window.__xss=1">'
     payload["challenges"].append({
         "challenge_id": "zz_markup_probe", "title": markup + " probe", "subtitle": markup, "domain": markup,
@@ -579,6 +585,13 @@ def test_pasted_link_restores_mission_entrant_and_tab(served_site, tmp_path, fra
     assert got["title"] == titles[mission] + TITLE_SUFFIX
     assert got["heading"] == titles[mission]
     assert "Unable to load challenge telemetry" not in dom
+
+
+def test_qualifying_objective_is_the_first_public_score(served_site, tmp_path):
+    dom = _dump_dom(f"{served_site}/challenge.html#rugged_01_drop_vs_heat", tmp_path / "profile")
+    assert 'id="ch-score-label">Worst margin (higher is better)</th>' in dom
+    assert 'id="ch-th-col6">Gate score</th>' in dom
+    assert '<td>1.109 ×</td>' in dom and '<td>100.0</td>' in dom
 
 
 def test_mission_without_runs_shows_an_explicit_empty_state(served_site, tmp_path):
