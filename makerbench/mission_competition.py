@@ -47,6 +47,7 @@ from .entrant_turn_evidence import (
     resolve_row_model,
 )
 from .mission_referee import MissionChallengeSpec, load_challenge_spec
+from .qualifying_performance import QUALIFYING_MISSIONS, is_image_id
 
 ProviderKind = Literal["agy", "claude", "codex", "stub"]
 
@@ -507,6 +508,7 @@ def invoke_entrant_cli(
     reply, record = invoke_entrant_cli_confined(entrant, prompt, timeout_s=timeout_s)
     if evidence is not None:
         evidence["model"] = record.get("model")
+        evidence["confinement"] = summarize_confinement(record)
     if not record.get("verified"):
         raise EntrantConfinementError(
             "entrant confinement not verified: " + "; ".join(record.get("reasons") or ["unknown"]), record
@@ -517,6 +519,19 @@ def invoke_entrant_cli(
             f"the CLI reported model {model.get('reported')!r}, not the declared {model.get('declared')!r}", record
         )
     return reply
+
+
+def resolve_referee_image_id(image: str, *, timeout_s: int = 360) -> str:
+    """Resolve the local Docker config ID; honor docker run's pull-if-missing behavior."""
+    inspect = ["docker", "image", "inspect", "--format", "{{.Id}}", "--", image]
+    result = subprocess.run(inspect, capture_output=True, text=True, timeout=timeout_s)
+    if result.returncode:
+        subprocess.run(["docker", "pull", "--", image], check=True, timeout=timeout_s)
+        result = subprocess.run(inspect, check=True, capture_output=True, text=True, timeout=timeout_s)
+    image_id = result.stdout.strip()
+    if not is_image_id(image_id):
+        raise ValueError(f"Docker did not return an immutable image ID for {image!r}")
+    return image_id
 
 
 def compile_and_grade_in_docker(
@@ -534,6 +549,7 @@ def compile_and_grade_in_docker(
     skip_fea: bool = False,
     timeout_s: int = 360,
     keep_model_copy: Optional[Path] = None,
+    design_turn_budget: Optional[int] = None,
     extra_grade_mounts: Sequence[tuple[Path, str]] = (),
     extra_grade_args: Sequence[str] = (),
 ) -> dict[str, Any]:
@@ -553,6 +569,9 @@ def compile_and_grade_in_docker(
     **read-only** (``:ro``) and runs ``grade`` in a clean interpreter that never imported
     untrusted candidate code.
     """
+    record_image = challenge_id in QUALIFYING_MISSIONS and seed_split == "public-dev"
+    if record_image and not is_image_id(docker_image):
+        docker_image = resolve_referee_image_id(docker_image, timeout_s=timeout_s)
     turn_out_dir.mkdir(parents=True, exist_ok=True)
     uid, gid = os.getuid(), os.getgid()
 
@@ -725,6 +744,10 @@ def compile_and_grade_in_docker(
         # Stamp verified two-container provenance on the trusted host side after controlling both stages.
         report = json.loads(report_file.read_text(encoding="utf-8"))
         report["isolation_mode"] = "two-container-ro"
+        if record_image and not (extra_grade_mounts or extra_grade_args or skip_cfd or skip_fea) and mesh_size_mm == 6.0:
+            report["referee_image_id"] = docker_image
+            if design_turn_budget is not None:
+                report["design_turn_budget"] = design_turn_budget
         report_file.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         return report
 

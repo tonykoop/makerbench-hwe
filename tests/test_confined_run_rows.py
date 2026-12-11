@@ -389,3 +389,38 @@ def test_verified_report_refuses_unsigned_run_conditions(tmp_path):
     with pytest.raises(PermissionError, match="run_conditions"):
         pcr.publish_report(challenge, report, site_dir=tmp_path / "site", run_conditions=_conditions())
     assert not (tmp_path / "site" / "data" / "challenges.json").exists()
+
+
+def test_public_rank_binds_report_metadata_and_clears_old_ranks(tmp_path):
+    cid = "mast_01_weather_mast"
+    challenge = tmp_path / "challenge.json"
+    challenge.write_text(json.dumps({"challenge_id": cid, "title": cid}))
+    report_file = tmp_path / "report.json"
+    site = tmp_path / "site"
+    report = dict(REPORT, challenge_id=cid, isolation_mode="two-container-ro", design_turn_budget=3,
+                  referee_image_id="sha256:" + "c"*64, seed_meta={"seed": 0, "split": "public-dev",
+                  "seed_fingerprint_sha256": "a"*64})
+
+    def publish(eid, mass, conditions=None):
+        report_file.write_text(json.dumps(dict(report, entrant_id=eid, headline_metrics={"structure_mass_kg": mass})))
+        out = pcr.publish_report(challenge, report_file, site_dir=site, run_conditions=conditions or _conditions(),
+                                 export_replay=False)
+        return json.loads(out.read_text())["challenges"][0]["entries"]
+
+    assert "qualifying_rank" not in publish("heavy", 20)[0]
+    rows = publish("light", 10)
+    assert [(r["entrant_id"], r["qualifying_rank"]) for r in rows] == [("light", 1), ("heavy", 2)]
+    with pytest.raises(ValueError, match="graded public seed"):
+        publish("other", 5, _conditions(seed=1))
+    with pytest.raises(ValueError, match="turn budget"):
+        publish("other", 5, _conditions(max_turns=4))
+    before = (site / "data/challenges.json").read_text()
+    report["seed_meta"]["split"] = "official-heldout"
+    with pytest.raises((ValueError, PermissionError)):
+        publish("other", 5)
+    assert (site / "data/challenges.json").read_text() == before
+    report["seed_meta"]["split"] = "public-dev"
+    report["referee_image_id"] = "sha256:" + "b"*64
+    assert all("qualifying_rank" not in r for r in publish("light", 10))
+    del report["referee_image_id"]
+    assert all("qualifying_rank" not in r for r in publish("light", 10))

@@ -291,6 +291,18 @@
   }
 
   function challengeMeta(ch) {
+    if (ch.challenge_id === "rugged_01_drop_vs_heat" || ch.challenge_id === "mast_01_weather_mast") {
+      var meta = genericMeta(ch);
+      var rugged = ch.challenge_id === "rugged_01_drop_vs_heat";
+      meta.objectiveLabel = rugged ? "Worst margin (higher is better)" : "Structure mass (lower is better)";
+      meta.objective = function (m, entry) {
+        if (entry.verdict !== "PASS" || entry.reporting_tier === "verified") return "—";
+        var value = rugged ? (m.engineering_score || {}).value : m.structure_mass_kg;
+        if (!Number.isFinite(value) || value <= 0) return "—";
+        return fmt(value, rugged ? "×" : "kg", rugged ? 3 : 2);
+      };
+      return meta;
+    }
     if (ch.challenge_id === "medical_headwind_delivery_uav") {
       return {
         badge: "Flagship Mission · Selectable-COTS Multi-Leg UAV",
@@ -729,6 +741,9 @@
         { label: "Total BOM Cost", val: m.total_cost_usd != null ? "$" + Number(m.total_cost_usd).toFixed(2) : "—" }
       ]);
 
+    if (meta.objective && entry.reporting_tier !== "verified") {
+      kpis.unshift({ label: meta.objectiveLabel, val: meta.objective(m, entry) });
+    }
     host.appendChild(el("div", { class: "ch-telemetry-strip" }, kpis.map(function (k) {
       return el("div", { class: "ch-kpi" }, [
         el("div", { class: "ch-kpi-label", text: k.label }),
@@ -870,10 +885,12 @@
       });
     }
 
+    var scoreHeader = document.getElementById("ch-score-label");
+    if (scoreHeader) scoreHeader.textContent = meta.objectiveLabel || "Score";
     var th5 = document.getElementById("ch-th-col5");
     var th6 = document.getElementById("ch-th-col6");
     if (th5) th5.textContent = meta.col5;
-    if (th6) th6.textContent = meta.col6;
+    if (th6) th6.textContent = meta.objective ? "Gate score" : meta.col6;
     var verTh5 = document.getElementById("ch-ver-th-col5");
     var verTh6 = document.getElementById("ch-ver-th-col6");
     if (verTh5) verTh5.textContent = meta.col5;
@@ -882,8 +899,12 @@
     var verTbody = document.getElementById("ch-verified-leaderboard-body");
     var tbody = document.getElementById("ch-leaderboard-body");
 
-    function buildEntryRow(entry, idx) {
+    function buildEntryRow(entry, idx, isVerified) {
+      var showObjective = meta.objective && !isVerified;
       var m = entry.headline_metrics || {};
+      var rank = showObjective ? entry.qualifying_rank : idx + 1;
+      var rankTitle = rank == null && showObjective
+        ? "No qualifying rank. Ranking requires comparable passing runs with recorded grading evidence." : "";
       return el("tr", {
         class: "ch-row-btn",
         "data-entrant-key": entrantKey(entry),
@@ -892,7 +913,7 @@
           writeUrl("push", currentHash(2));
         }
       }, [
-        el("td", { text: String(idx + 1) }),
+        el("td", { text: rank == null ? "—" : String(rank), title: rankTitle }),
         el("td", {}, [
           el("strong", { text: entry.entrant_id }),
           el("br"),
@@ -901,9 +922,9 @@
           runConditionsRow(entry)
         ]),
         el("td", {}, [verdictPill(entry.verdict)]),
-        el("td", { text: fmt(entry.mission_score, "", 1) }),
+        el("td", { text: showObjective ? meta.objective(m, entry) : fmt(entry.mission_score, "", 1) }),
         el("td", { text: meta.val5(m, entry) }),
-        el("td", { text: meta.val6(m, entry) }),
+        el("td", { text: showObjective ? fmt(entry.mission_score, "", 1) : meta.val6(m, entry) }),
         el("td", { text: fmt(m.safety_factor, "×", 1) }),
         // A Referee that reports only the part mass (mass_g, e.g. THERM-FIX-01) fills the same column.
         el("td", { text: fmt(m.total_mass_g != null ? m.total_mass_g : m.mass_g, "g", 0) }),
@@ -921,7 +942,7 @@
         ]));
       } else {
         verifiedEntries.forEach(function (entry, idx) {
-          verTbody.appendChild(buildEntryRow(entry, idx));
+          verTbody.appendChild(buildEntryRow(entry, idx, true));
         });
       }
     }

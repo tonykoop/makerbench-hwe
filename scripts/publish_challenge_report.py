@@ -39,6 +39,7 @@ from makerbench.verified_split import (  # noqa: E402
     normalize_evidence_basis,
     verify_attestation_report,
 )
+from makerbench.qualifying_performance import QUALIFYING_MISSIONS, is_image_id, qualifying_performance  # noqa: E402
 from makerbench.visual_replay import (  # noqa: E402
     build_visual_replay_packet,
     render_visual_replay_gif,
@@ -104,14 +105,69 @@ def entry_pareto(entry: dict[str, Any]) -> float | None:
     return None
 
 
-def rank_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort PASS first, then highest Mission Score; break ties on Pareto Efficiency.
+def _public_grading_context(report: dict, conditions: dict) -> dict | None:
+    """Bind ranking to the measured instance and the host-recorded grader and turn budget."""
+    seed_meta = report.get("seed_meta") or {}
+    if not isinstance(seed_meta, dict):
+        raise ValueError("Invalid public seed metadata")
+    if not report.get("challenge_id"):
+        return None
+    if seed_meta and (seed_meta.get("split") != "public-dev" or type(seed_meta.get("seed")) is not int
+                      or seed_meta["seed"] != conditions["seed"]):
+        raise ValueError("run_conditions does not match the graded public seed")
+    budget = report.get("design_turn_budget")
+    if budget is not None and (type(budget) is not int or budget != conditions["max_turns"]):
+        raise ValueError("run_conditions does not match the design turn budget")
+    image = report.get("referee_image_id")
+    if is_image_id(conditions["referee_image"]) and image is not None and image != conditions["referee_image"]:
+        raise ValueError("run_conditions does not match the recorded Referee image ID")
+    fingerprint = seed_meta.get("seed_fingerprint_sha256")
+    if (report.get("isolation_mode") != "two-container-ro" or not is_image_id(image) or budget is None
+            or not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
+        return None
+    return {"referee_image_id": image, "seed_fingerprint_sha256": fingerprint}
+
+
+def _qualifying_keys(challenge_id: str, group: list[dict[str, Any]]) -> list[tuple[float, ...]]:
+    """Comparable public runs share an instance, turn budget and referee."""
+    keys = []
+    contexts = set()
+    for entry in group:
+        conditions = entry.get("run_conditions") or {}
+        context = entry.get("grading_context") or {}
+        image_id = context.get("referee_image_id")
+        fingerprint = context.get("seed_fingerprint_sha256")
+        if (conditions.get("split") != "public-dev" or type(conditions.get("seed")) is not int
+                or type(conditions.get("max_turns")) is not int or not is_image_id(image_id)
+                or not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
+            return []
+        contexts.add((conditions["seed"], fingerprint, image_id, conditions["max_turns"],
+                      entry.get("evidence_basis", DEFAULT_EVIDENCE_BASIS), (conditions.get("confinement") or {}).get("mode")))
+        score = qualifying_performance(challenge_id, entry)
+        if score is None or len(contexts) != 1:
+            return []
+        if "worst_margin_ratio" in score:
+            keys.append((-score["worst_margin_ratio"], score["total_mass_g"]))
+        else:
+            keys.append((score["structure_mass_kg"],))
+    return keys
+
+
+def rank_entries(entries: list[dict[str, Any]], *, challenge_id: str = "") -> list[dict[str, Any]]:
+    """Sort by verdict and Mission Score, then the applicable tie-break.
+
+    Comparable qualifying RUGGED and MAST public runs use the engineering
+    objective. Mixed or missing run conditions preserve their order.
 
     The Pareto tie-break applies only when every entry in a tied group has a
     recorded score. A group with any missing score keeps its existing order, so a
     missing value is never treated as zero.
     """
+    objective_mission = challenge_id in QUALIFYING_MISSIONS
+
     def primary(e: dict[str, Any]) -> tuple[int, float]:
+        if objective_mission and e.get("verdict") == "PASS":
+            return (RANK_ORDER["PASS"], 0.0)
         return (RANK_ORDER.get(e.get("verdict", "FAIL"), 3), -float(e.get("mission_score", 0.0)))
 
     ordered = sorted(entries, key=primary)
@@ -123,7 +179,23 @@ def rank_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             j += 1
         group = ordered[i:j]
         scores = [entry_pareto(e) for e in group]
-        if len(group) > 1 and all(s is not None for s in scores):
+        if objective_mission and group[0].get("verdict") == "PASS":
+            # Recompute ranks whenever a row is added, replaced, or loses its evidence.
+            group = [dict(e) for e in group]
+            for entry in group:
+                entry.pop("qualifying_rank", None)
+            keys = _qualifying_keys(challenge_id, group) if len(group) > 1 else []
+            if keys:
+                pairs = sorted(zip(keys, group), key=lambda pair: pair[0])
+                group = []
+                previous_key = None
+                for position, (key, entry) in enumerate(pairs, start=1):
+                    if key != previous_key:
+                        rank = position
+                        previous_key = key
+                    entry["qualifying_rank"] = rank
+                    group.append(entry)
+        elif len(group) > 1 and all(s is not None for s in scores):
             group = sorted(group, key=lambda e: -(entry_pareto(e) or 0.0))
         ranked.extend(group)
         i = j
@@ -210,7 +282,7 @@ def _upsert_challenge_card(payload: dict[str, Any], spec: dict[str, Any]) -> dic
     return ch_entry
 
 
-def _set_tiers(ch_entry: dict[str, Any]) -> None:
+def set_challenge_tiers(ch_entry: dict[str, Any]) -> None:
     ch_entry["tiers"] = {
         "verified": [e["entrant_id"] for e in ch_entry.get("verified_entries", [])],
         "self_reported": [e["entrant_id"] for e in ch_entry.get("entries", [])],
@@ -226,7 +298,7 @@ def publish_challenge_card(challenge_json: Path, *, site_dir: Path = SITE_DIR) -
     spec = json.loads(challenge_json.read_text(encoding="utf-8"))
     out_path = _public_path(site_dir, Path("data/challenges.json"))
     payload = _load_site_payload(out_path, spec)
-    _set_tiers(_upsert_challenge_card(payload, spec))
+    set_challenge_tiers(_upsert_challenge_card(payload, spec))
     _write_site_payload(out_path, payload)
     return out_path
 
@@ -563,6 +635,13 @@ def publish_report(
     if "mission_score" in report and not _is_number(report["mission_score"]):
         raise ValueError("Report 'mission_score' must be a number; refusing to publish a row without a score.")
 
+    grading_context = None
+    if cid in QUALIFYING_MISSIONS and not claims_verified:
+        if report.get("challenge_id", cid) != cid:
+            raise ValueError("Qualifying report is for a different challenge")
+        if run_conditions is not None:
+            grading_context = _public_grading_context(report, run_conditions)
+
     proofs = _proof_pngs(report, report_json.parent, claims_verified)
     published_artifacts = {key: (asset_rel_dir / name).as_posix()
                            for key, (name, _) in proofs.items()}
@@ -618,6 +697,8 @@ def publish_report(
         "failures": report.get("failures", []),
         "artifacts": published_artifacts,
     }
+    if grading_context is not None:
+        row["grading_context"] = grading_context
     if replay_rel_path:
         row["replay_json"] = replay_rel_path
     pareto = None if cid in MISSIONS_WITHOUT_PARETO else report.get("pareto_efficiency_score")
@@ -655,9 +736,9 @@ def publish_report(
             if e.get("entrant_id") != eid and e.get("reporting_tier") != "verified"
         ]
         entries.append(row)
-        ch_entry["entries"] = rank_entries(entries)
+        ch_entry["entries"] = rank_entries(entries, challenge_id=cid)
 
-    _set_tiers(ch_entry)
+    set_challenge_tiers(ch_entry)
     _write_site_payload(out_path, payload)
     return out_path
 
