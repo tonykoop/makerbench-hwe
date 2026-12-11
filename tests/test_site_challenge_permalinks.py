@@ -592,6 +592,7 @@ def test_qualifying_objective_is_the_first_public_score(served_site, tmp_path):
     assert 'id="ch-score-label">Worst margin (higher is better)</th>' in dom
     assert 'id="ch-th-col6">Gate score</th>' in dom
     assert '<td>1.109 ×</td>' in dom and '<td>100.0</td>' in dom
+    assert 'title="No qualifying rank.' in dom
 
 
 def test_mission_without_runs_shows_an_explicit_empty_state(served_site, tmp_path):

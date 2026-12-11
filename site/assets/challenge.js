@@ -297,7 +297,9 @@
       meta.objectiveLabel = rugged ? "Worst margin (higher is better)" : "Structure mass (lower is better)";
       meta.objective = function (m, entry) {
         if (entry.verdict !== "PASS" || entry.reporting_tier === "verified") return "—";
-        return rugged ? fmt((m.engineering_score || {}).value, "×", 3) : fmt(m.structure_mass_kg, "kg", 2);
+        var value = rugged ? (m.engineering_score || {}).value : m.structure_mass_kg;
+        if (!Number.isFinite(value) || value <= 0) return "—";
+        return fmt(value, rugged ? "×" : "kg", rugged ? 3 : 2);
       };
       return meta;
     }
@@ -900,6 +902,9 @@
     function buildEntryRow(entry, idx, isVerified) {
       var showObjective = meta.objective && !isVerified;
       var m = entry.headline_metrics || {};
+      var rank = showObjective ? entry.qualifying_rank : idx + 1;
+      var rankTitle = rank == null && showObjective
+        ? "No qualifying rank. Ranking requires comparable passing runs with recorded grading evidence." : "";
       return el("tr", {
         class: "ch-row-btn",
         "data-entrant-key": entrantKey(entry),
@@ -908,7 +913,7 @@
           writeUrl("push", currentHash(2));
         }
       }, [
-        el("td", { text: String(idx + 1) }),
+        el("td", { text: rank == null ? "—" : String(rank), title: rankTitle }),
         el("td", {}, [
           el("strong", { text: entry.entrant_id }),
           el("br"),
