@@ -429,7 +429,9 @@ def validate_run_conditions(conditions: dict[str, Any], report: dict[str, Any]) 
         if not isinstance(revision, dict) or revision.get("status") not in {"run", "not_reached"}:
             raise ValueError("run_conditions.revision_round.status must be 'run' or 'not_reached'")
         if revision["status"] == "not_reached":
-            if passed is not None or set(revision) != {"status"}:
+            # The suite includes a local explanation when a failed design never
+            # reaches revision. Keep only the public status in the published row.
+            if passed is not None or set(revision) - {"status", "reason"}:
                 raise ValueError("run_conditions.revision_round: 'not_reached' means the design did not pass and has no attempts")
             out["revision_round"] = {"status": "not_reached"}
         else:
@@ -486,12 +488,15 @@ def validate_row_run_conditions(row: dict[str, Any]) -> dict[str, Any]:
     return normal
 
 
+MISSIONS_REQUIRING_REVISION_REPORT = frozenset({"hand_01_tendon_finger", "pipette_01_mechanical_pipette"})
+
+
 def _revision_evidence(
     spec: dict[str, Any], design: dict[str, Any], design_path: Path,
     conditions: dict[str, Any] | None, revision_path: Path | None,
 ) -> dict[str, Any] | None:
     """Verify the selected revision against the design before installing any public files."""
-    if spec["challenge_id"] not in {"hand_01_tendon_finger", "pipette_01_mechanical_pipette"}:
+    if spec["challenge_id"] not in MISSIONS_REQUIRING_REVISION_REPORT:
         if revision_path is not None:
             raise ValueError("--revision-report applies only to a mission requiring paired revision evidence")
         return None
@@ -614,11 +619,14 @@ def publish_report(
 
     display_report = report
     proof_dir = report_json.parent
-    if paired_revision is not None:
-        # Display the selected revision's engineering measurements with the complete cell result.
+    measurement_round = None
+    if cid in MISSIONS_REQUIRING_REVISION_REPORT:
+        # The cell result includes both rounds, even if the design failed before revision.
         verdict, score = cell_result(run_conditions, report["verdict"], report["mission_score"])
-        display_report = dict(paired_revision, verdict=verdict, mission_score=score)
-        proof_dir = revision_report_json.parent
+        measurement_round = "revision" if paired_revision is not None else "design"
+        display_report = dict(paired_revision or report, verdict=verdict, mission_score=score)
+        if paired_revision is not None:
+            proof_dir = revision_report_json.parent
     proofs = _proof_pngs(display_report, proof_dir, claims_verified)
     published_artifacts = {key: (asset_rel_dir / name).as_posix()
                            for key, (name, _) in proofs.items()}
@@ -636,8 +644,8 @@ def publish_report(
                 spec, display_report, entrant_id=eid, model_id=resolved_model_id,
                 gate_summary_only=claims_verified,
             )
-            if paired_revision is not None:
-                packet["measurement_round"] = "revision"
+            if measurement_round is not None:
+                packet["measurement_round"] = measurement_round
             replay = stage / "replay.json"
             replay.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
             files[replay_rel] = replay
@@ -676,8 +684,8 @@ def publish_report(
         "failures": report.get("failures", []),
         "artifacts": published_artifacts,
     }
-    if paired_revision is not None:
-        row["measurement_round"] = "revision"
+    if measurement_round is not None:
+        row["measurement_round"] = measurement_round
     if replay_rel_path:
         row["replay_json"] = replay_rel_path
     pareto = None if cid in MISSIONS_WITHOUT_PARETO else report.get("pareto_efficiency_score")
