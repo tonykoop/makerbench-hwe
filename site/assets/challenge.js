@@ -2,6 +2,26 @@
 (function () {
   "use strict";
 
+  // Credit for a mission that builds on someone else's published challenge. Text only; the link is
+  // shown only for an https:// URL and opens without passing this page as the referrer.
+  function renderCredit(host, credit) {
+    if (!host) return;
+    host.innerHTML = "";
+    var text = credit && typeof credit.text === "string" ? credit.text : "";
+    host.hidden = !text;
+    if (!text) return;
+    host.appendChild(document.createTextNode(text + " "));
+    var url = typeof credit.url === "string" ? credit.url : "";
+    if (/^https:\/\/[^\s"'<>]+$/.test(url)) {
+      host.appendChild(el("a", {
+        href: url,
+        rel: "noopener noreferrer",
+        target: "_blank",
+        text: credit.link_text || url
+      }));
+    }
+  }
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -814,6 +834,7 @@
     }
     var briefEl = document.getElementById("ch-brief");
     if (briefEl) briefEl.textContent = ch.mission_brief || ch.subtitle || "";
+    renderCredit(document.getElementById("ch-credit"), ch.credit);
 
     var kpiGrid = document.getElementById("ch-kpi-grid");
     if (kpiGrid) {
