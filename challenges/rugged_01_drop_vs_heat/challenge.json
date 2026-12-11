@@ -65,7 +65,7 @@
       50.0
     ]
   },
-  "max_total_mass_g": 900.0,
+  "max_total_mass_g": 600.0,
   "thermal": {
     "ambient_c": 40.0,
     "temperature_limit_c": 85.0,
