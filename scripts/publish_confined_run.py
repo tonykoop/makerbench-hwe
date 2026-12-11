@@ -111,7 +111,8 @@ def build_run_conditions(
     revision_round: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     replied = sum(t.get("status", "graded") != "no_reply_timeout" for t in turns)
-    replied += len((revision_round or {}).get("attempts") or [])
+    revision_attempts = (revision_round or {}).get("attempts") or []
+    replied += sum(a.get("status", "graded") != "no_reply_timeout" for a in revision_attempts)
     if replied != len(records):
         raise ValueError(f"{replied} turns replied but {len(records)} confinement records were given")
     conditions: dict[str, Any] = {
