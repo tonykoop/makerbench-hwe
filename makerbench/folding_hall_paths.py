@@ -32,7 +32,14 @@ def explicit_hall_directory(challenge: str) -> Path | None:
     """Honor a local Hall directory before catalog lookup, preserving bare IDs."""
     directory = Path(challenge)
     path = directory / "challenge.json"
-    if challenge == directory.name or not path.is_file():
+    if challenge == directory.name:
+        return None
+    # A dangling local selection is an error, never an implicit catalog lookup.
+    # Bare IDs still refer to the catalog even if a local directory shadows them.
+    for selected in (directory, path):
+        if selected.is_symlink() and not selected.exists():
+            raise FileNotFoundError(f"Broken explicit challenge link: {selected}")
+    if not path.is_file():
         return None
     raw = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(raw, dict) and raw.get("domain") == "folding-hall":
