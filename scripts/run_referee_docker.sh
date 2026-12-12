@@ -35,7 +35,6 @@ fi
 
 # Check local specs as well as IDs before rendering or looking up policy.
 check_windsong_request() {
-  CHALLENGE_ID="$(basename -- "${CHALLENGE}")"
   if [[ -f "${CHALLENGE}" ]]; then
     if command -v python3 >/dev/null 2>&1; then
       CHALLENGE_ID="$(python3 -I -B - "${CHALLENGE}" <<'PYTHON'
@@ -52,6 +51,11 @@ PYTHON
         exit 2
       fi
     fi
+  else
+    # Match directory aliases such as windsong/. before split and staging checks.
+    local normalized
+    normalized="$(realpath -ms -- "${CHALLENGE}")"
+    CHALLENGE_ID="$(basename -- "${normalized%/challenge.json}")"
   fi
   if [[ "${CHALLENGE_ID}" == windsong && ( "${SPLIT}" != public-dev || ! "${SEED}" =~ ^[0-4]$ ) ]]; then
     echo "error: WINDSONG supports only public-dev seeds 0 through 4" >&2
