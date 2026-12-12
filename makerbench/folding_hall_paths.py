@@ -38,7 +38,10 @@ def explicit_hall_directory(challenge: str) -> Path | None:
     directory = selected.parent if selected.name == "challenge.json" else selected
     path = directory / "challenge.json"
     if not path.is_file():
-        if directory.name == "folding_hall" and os.path.lexists(directory):
+        # Do not let catalog lookup erase an unavailable component before ".."
+        # when a local Hall edition exists. Keep legacy aliases in an empty cwd.
+        local_alias = os.path.normpath(directory) == "folding_hall" and os.path.lexists("folding_hall")
+        if local_alias or (directory.name == "folding_hall" and os.path.lexists(directory)):
             raise FileNotFoundError(f"Missing explicit Folding Hall spec: {path}")
         if any(p.is_symlink() and not p.exists() for p in (path, *path.parents)):
             raise FileNotFoundError(f"Broken explicit challenge link: {selected}")
