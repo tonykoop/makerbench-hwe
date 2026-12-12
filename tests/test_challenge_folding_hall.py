@@ -1490,3 +1490,28 @@ def test_dangling_explicit_hall_spec_cannot_fall_back_to_catalog(tmp_path, monke
         referee_cli._resolve_challenge_json(name)
     with pytest.raises(FileNotFoundError):
         inspect_ai.build_inspect_samples(name, seeds="1")
+
+
+@pytest.mark.parametrize("name", ["./folding_hall/", "./folding_hall/challenge.json"])
+@pytest.mark.parametrize("missing", ["directory", "file"])
+def test_explicit_hall_selection_survives_neither_broken_link_nor_removed_spec(
+    tmp_path, monkeypatch, raw, name, missing
+):
+    monkeypatch.chdir(tmp_path)
+    edition = tmp_path / "custom"
+    edition.mkdir()
+    selected = tmp_path / CID
+    selected.symlink_to(edition, target_is_directory=True)
+    spec = edition / "challenge.json"
+    spec.write_text(json.dumps(dict(raw, budget_cap_usd=22.0)))
+    assert referee_cli._resolve_challenge_json(name) == spec
+    if missing == "directory":
+        edition.rename(tmp_path / "unavailable")
+    else:
+        spec.rename(edition / "retired.json")
+    assert referee_cli._resolve_challenge_json(CID) == SPEC
+    for path in (name, str(selected / "challenge.json")):
+        with pytest.raises(FileNotFoundError):
+            referee_cli._resolve_challenge_json(path)
+        with pytest.raises(FileNotFoundError):
+            inspect_ai.build_inspect_samples(path, seeds="1")
