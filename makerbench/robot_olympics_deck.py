@@ -16,7 +16,9 @@ def measure(path: Path) -> Deck:
     """Match all oriented faces, including cut walls, to one connected extrusion."""
     from shapely import Point, Polygon, box, union_all
 
-    if path.suffix.lower() != ".stl" or not path.is_file() or path.stat().st_size > 200084:
+    if path.name != "candidate.stl" or path.is_symlink():
+        raise ValueError("Supply a regular file named candidate.stl")
+    if not path.is_file() or path.stat().st_size > 200084:
         raise ValueError("Supply a binary STL with at most 4000 triangles")
     data = path.read_bytes()
     if len(data) < 84 or len(data) != 84 + 50 * struct.unpack_from("<I", data, 80)[0]:
