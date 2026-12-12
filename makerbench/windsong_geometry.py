@@ -12,15 +12,24 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Parts(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", strict=True)
     entrant_id: str = Field(min_length=1, max_length=120)
     model_id: str = Field(min_length=1, max_length=120)
     material: Literal["spring_strip"]
     mounts: list[Literal["free", "pinned"]] = Field(min_length=3, max_length=3)
+
+    @field_validator("entrant_id", "model_id")
+    @classmethod
+    def trim_id(cls, value: str) -> str:
+        # The length bound applies to the decoded input, before normalization.
+        value = value.strip()
+        if not value:
+            raise ValueError("Expected a nonblank ID")
+        return value
 
 
 def staged_candidate(directory: Path) -> Path:

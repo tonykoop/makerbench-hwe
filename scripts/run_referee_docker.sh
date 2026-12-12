@@ -40,16 +40,20 @@ check_windsong_request() {
       CHALLENGE_ID="$(python3 -I -B - "${CHALLENGE}" <<'PYTHON'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as spec:
-    print(json.load(spec).get("challenge_id", ""))
+    data = json.load(spec)
+    print("windsong" if data.get("domain") == "windsong" else data["challenge_id"])
 PYTHON
 )"
+    elif command -v jq >/dev/null 2>&1; then
+      # Match the referee's decoded top-level fields, including escaped keys.
+      CHALLENGE_ID="$(jq -ers '
+        if length != 1 then error("expected one challenge spec")
+        elif .[0].domain == "windsong" then "windsong"
+        else .[0].challenge_id end
+      ' < "${CHALLENGE}")"
     else
-      # Keep the wrapper usable without host Python for plain mission IDs.
-      CHALLENGE_ID="$(tr -d '[:space:]' < "${CHALLENGE}" | sed -n 's/.*"challenge_id":"\([^"]*\)".*/\1/p')"
-      if [[ "${CHALLENGE_ID}" == *'\u'* ]]; then
-        echo "error: use a challenge ID or Python 3 to resolve an escaped challenge_id" >&2
-        exit 2
-      fi
+      echo "error: explicit specs require python3 or jq. Use a challenge ID instead." >&2
+      exit 2
     fi
   else
     # Match directory aliases such as windsong/. before split and staging checks.
