@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal, Sequence
 
@@ -102,18 +103,26 @@ class Schedule(Strict):
     closing: Levels
 
 
+def check_spec_identity(cid: str | None, path: Path) -> None:
+    """Only an explicit CLI file has no requested catalog ID."""
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(spec, dict):
+        raise ValueError("Expected a challenge spec object")
+    embedded = spec.get("challenge_id") == "dark_sky"
+    domain = spec.get("domain") == "dark-sky"
+    if cid == "dark_sky" or embedded or domain:
+        if cid not in (None, "dark_sky") or not embedded or not domain:
+            raise ValueError("Expected dark_sky ID and dark-sky domain (public-dev only)")
+
+
 def check_challenge_id(cid: str, path: Path | None = None) -> None:
     """A suite ID and the spec it dispatches must agree on Dark Sky."""
-    if cid == "dark_sky":
-        return
     # A file in an ID slot can resolve inside the image even if it doesn't
     # exist on the host. Only the separate challenge_path accepts a spec.
     if Path(cid).name != cid or "\\" in cid or cid.lower().endswith(".json"):
         raise ValueError("Expected a challenge ID, not a path (dark_sky is public-dev only)")
     if path is not None and path.is_file():
-        spec = json.loads(path.read_text(encoding="utf-8"))
-        if spec.get("domain") == "dark-sky":
-            raise ValueError("Use the canonical challenge ID dark_sky (public-dev only)")
+        check_spec_identity(cid, path)
 
 
 def check_selection(challenges: Sequence[str], root: Path, official: bool) -> None:
@@ -294,12 +303,29 @@ def _unique(items):
     return dict(items)
 
 
+def _drive_number(token: str) -> float:
+    # All numeric BOM fields are drive levels. The file cap bounds token size.
+    try:
+        level = Decimal(token)
+    except InvalidOperation as exc:
+        raise ValueError("Invalid drive fraction") from exc
+    if not level.is_finite() or not 0 <= level <= 1:
+        raise ValueError("Drive fractions must be in [0,1]")
+    return float(level)
+
+
 def _read_schedule(path):
     if not path.is_file() or path.stat().st_size > 8192:
         raise ValueError("Supply a JSON BOM up to 8 KiB")
     try:
         schedule = Schedule.model_validate(
-            json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
+            json.loads(
+                path.read_text(encoding="utf-8"),
+                object_pairs_hook=_unique,
+                parse_float=_drive_number,
+                parse_int=_drive_number,
+                parse_constant=_drive_number,
+            )
         )
     except ValidationError as exc:
         issue = exc.errors(include_input=False)[0]
