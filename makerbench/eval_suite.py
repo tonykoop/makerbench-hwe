@@ -392,7 +392,7 @@ def evaluate_public_suite(
                                 not_comparable = "Referee report does not match the requested Folding Hall instance"
                                 break
                         if not is_hall:
-                            reject_foreign_hall_report(rep, hall_labels)
+                            reject_foreign_hall_report(rep, hall_labels, cid, seed_meta)
                         cur_score = float(rep.get("mission_score") or 0.0)
                         cur_verdict = str(rep.get("verdict") or "FAIL")
                         if is_hall:
@@ -475,7 +475,7 @@ def evaluate_public_suite(
                         def _grade_revision(script: Path, bom: Path, grade_dir: Path) -> Mapping[str, Any]:
                             if effective_grader is not None:
                                 revision_report = effective_grader(cid, script, bom, grade_dir, revision_of=pass_script)  # type: ignore[call-arg]
-                                reject_foreign_hall_report(revision_report, hall_labels)
+                                reject_foreign_hall_report(revision_report, hall_labels, cid, seed_meta)
                                 return revision_report
                             return compile_and_grade_in_docker(
                                 cid,
