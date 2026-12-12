@@ -49,16 +49,24 @@ preflight_folding_hall() {
     fi
   elif [[ "${CHALLENGE}" == */* && "${CHALLENGE}" =~ (^|/)folding_hall(/|$) ]]; then
     # No JSON parser. Preserve valid host files and directories, including links.
-    # Keep relative aliases only when no local Hall edition exists. Testing
-    # the bare directory name also catches a dangling link hidden by a final /.
+    # Preserve catalog shorthand only without a local edition or a linked
+    # prefix. Inspect each prefix before collapsing "..", as in the Python path.
     if [[ -f "${CHALLENGE}" ]]; then
       HALL_SPEC="${CHALLENGE}"
     elif [[ -f "${CHALLENGE}/challenge.json" ]]; then
       CHALLENGE="${CHALLENGE}/challenge.json"
       HALL_SPEC="${CHALLENGE}"
-    elif [[ "${CHALLENGE}" != /* && ! -e folding_hall && ! -L folding_hall ]]; then
-      return 0
     else
+      local prefix="${CHALLENGE}"
+      if [[ "${prefix}" != /* && ! -e folding_hall && ! -L folding_hall ]]; then
+        while [[ -n "${prefix}" ]]; do
+          if [[ -L "${prefix}" || ( "${prefix##*/}" == folding_hall && -e "${prefix}" ) ]]; then
+            break
+          fi
+          if [[ "${prefix}" != */* ]]; then return 0; fi
+          prefix="${prefix%/*}"
+        done
+      fi
       echo "Missing explicit Folding Hall spec: ${CHALLENGE}" >&2
       return 2
     fi

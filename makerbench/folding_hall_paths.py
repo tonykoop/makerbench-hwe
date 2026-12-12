@@ -38,11 +38,16 @@ def explicit_hall_directory(challenge: str) -> Path | None:
     directory = selected.parent if selected.name == "challenge.json" else selected
     path = directory / "challenge.json"
     if not path.is_file():
-        # Do not let catalog lookup erase an unavailable component before ".."
-        # when a local Hall edition exists. Keep legacy aliases in an empty cwd.
-        local_alias = os.path.normpath(directory) == "folding_hall" and os.path.lexists("folding_hall")
-        if local_alias or (directory.name == "folding_hall" and os.path.lexists(directory)):
-            raise FileNotFoundError(f"Missing explicit Folding Hall spec: {path}")
+        # Lookup follows links *before* "..". A lexical alias is safe only
+        # without a local edition or a linked prefix directing it elsewhere.
+        # Inspect the uncollapsed parents, even beyond a failed component.
+        if "folding_hall" in directory.parts and not selected.is_file():
+            prefixes = (directory, *directory.parents)
+            local_alias = os.path.normpath(directory) == "folding_hall" and os.path.lexists("folding_hall")
+            if local_alias or any(
+                p.is_symlink() or (p.name == "folding_hall" and os.path.lexists(p)) for p in prefixes
+            ):
+                raise FileNotFoundError(f"Missing explicit Folding Hall spec: {path}")
         if any(p.is_symlink() and not p.exists() for p in (path, *path.parents)):
             raise FileNotFoundError(f"Broken explicit challenge link: {selected}")
         return None
