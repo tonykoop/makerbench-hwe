@@ -1,17 +1,8 @@
 name: site-browser
 
 on:
+  # Run on every PR so a required check never waits on a path filter.
   pull_request:
-    paths:
-      - "site/**"
-      - "tests/test_site_*_browser.py"
-      - "tests/test_homepage_browser*.py"
-      - "tests/test_site_split.py"
-      - "tests/test_site_leaderboard_summary.py"
-      - "tests/test_ecosystem_publication.py"
-      - "scripts/stage_pages.py"
-      - "scripts/pages-preview.json"
-      - ".github/workflows/site-browser.yml"
   workflow_dispatch:
 
 permissions:
