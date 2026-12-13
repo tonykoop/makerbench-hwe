@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 276" width="640" height="276" role="img" aria-labelledby="title desc">
+  <title id="title">Two-Way Crossing</title>
+  <desc id="desc">Two schematic sections at the same water level. A low path is submerged. A raised path stays dry but leaves less space below the road deck.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#96d9cc"/><stop offset="1" stop-color="#fff1cc"/>
+    </linearGradient>
+    <pattern id="water" width="40" height="22" patternUnits="userSpaceOnUse">
+      <path fill="#25839a" d="M0 0h40v22H0z"/>
+      <path d="M0 11q10-6 20 0t20 0" stroke="#99e1dc" fill="none" stroke-width="2"/>
+    </pattern>
+    <g id="road">
+      <rect width="304" height="214" fill="url(#sky)"/>
+      <circle cx="240" cy="104" r="31" fill="#fff0ab"/>
+      <path fill="#70ad90" d="M0 115Q75 54 166 111T304 87V214H0Z"/>
+      <path fill="#387b6c" d="M0 133Q76 159 162 114T304 125V214H0Z"/>
+      <path fill="#253d44" d="M0 20H304V58H0Z"/>
+      <path stroke="#ffda88" stroke-width="4" stroke-dasharray="25 16" d="M0 37H304"/>
+      <path fill="#43565a" d="M0 55H304V214H280V100Q280 68 248 68H56Q24 68 24 100V214H0Z"/>
+      <path stroke="#fff" opacity=".6" stroke-width="3" d="M0 21H304"/>
+    </g>
+    <g id="gap" stroke="#162f3a" stroke-width="4" fill="none">
+      <path d="M0 0v20m-7-13 7-7 7 7"/>
+    </g>
+  </defs>
+  <path fill="#142f38" d="M0 0H640V276H0Z"/>
+  <g transform="translate(10 10)">
+    <use href="#road"/>
+    <path fill="url(#water)" d="M24 145H280V214H24Z"/>
+    <path fill="#bc7449" stroke="#ffc478" stroke-width="7" opacity=".78" d="M24 166H158V213H24"/>
+    <path stroke="#d7fcff" stroke-width="4" d="M24 145H280"/>
+    <use href="#gap" x="94" y="74"/>
+    <path stroke="#162f3a" stroke-width="4" fill="none" d="M94 94V139m-7-7 7 7 7-7"/>
+  </g>
+  <g transform="translate(326 10)">
+    <use href="#road"/>
+    <path fill="url(#water)" d="M24 145H280V214H24Z"/>
+    <path stroke="#d7fcff" stroke-width="4" d="M24 145H280"/>
+    <path fill="#bc7449" stroke="#ffc478" stroke-width="7" d="M24 118H158V213H24"/>
+    <use href="#gap" x="94" y="74"/>
+    <path stroke="#162f3a" stroke-width="4" fill="none" d="M94 94V109m-7-7 7 7 7-7"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="600" font-size="20" text-anchor="middle" fill="#fff">
+    <text x="162" y="256">Low bank · flooded</text>
+    <text x="478" y="256">High bank · tight fit</text>
+  </g>
+</svg>

@@ -35,6 +35,10 @@ _NAV_SPEC = importlib.util.spec_from_file_location("makerbench_site_navigation",
 NAV = importlib.util.module_from_spec(_NAV_SPEC)
 _NAV_SPEC.loader.exec_module(NAV)
 
+_GALLERY_SPEC = importlib.util.spec_from_file_location("makerbench_grand_challenges", Path(__file__).with_name("grand_challenges.py"))
+GALLERY = importlib.util.module_from_spec(_GALLERY_SPEC)
+_GALLERY_SPEC.loader.exec_module(GALLERY)
+
 # The four sequential failure levels, for the histogram labels.
 LEVELS = (1, 2, 3, 4)
 DEFAULT_SITE_BASE_URL = "https://tonykoop.github.io/makerbench-hwe"
@@ -3184,11 +3188,17 @@ def make_headline(models: list[dict], families: list[dict]) -> str:
     n_fam = len(families)
     if not non_control:
         return f"A four-level, math-graded benchmark across {n_fam} maker task families."
+    covered = {
+        task
+        for model in non_control
+        for task, cell in (model["tracks"]["blind"].get("families") or {}).items()
+        if cell and cell.get("mean_score") is not None
+    }
     return (
-        f"{len(non_control)} model(s) measured on the blind track; "
-        f"deterministic geometry, physics and manufacturing checks "
-        f"across {n_fam} task families."
+        f"Blind-track configurations: {len(non_control)}. "
+        f"Measured {len(covered)} of {n_fam} registered families."
     )
+
 
 
 def build_hero_stats(
@@ -3225,8 +3235,7 @@ def build_hero_stats(
         l4 += int(hist.get("4", 0))
     dfm_rate = (l4 / graded) if graded else None
 
-    # Blind→perception lift: mean per-model (perception − blind) over models that
-    # ran both tracks. Positive ⇒ seeing its own work helps the agent self-correct.
+    # Mean paired configuration difference. Coverage can vary between tracks.
     gaps = []
     for model in non_control:
         blind = model["tracks"].get("blind", {}).get("overall_mean")
@@ -3274,7 +3283,7 @@ def build_hero_stats(
             "key": "models",
             "value": n_models,
             "display": str(n_models),
-            "label": "models benchmarked",
+            "label": "scored configurations",
             "detail": "with blind-track scores",
         }
     )
@@ -3283,8 +3292,8 @@ def build_hero_stats(
             "key": "families",
             "value": n_families,
             "display": str(n_families),
-            "label": "task families",
-            "detail": "parametric, non-memorizable",
+            "label": "registered families",
+            "detail": "including tasks awaiting results",
         }
     )
     stats.append(
@@ -3308,8 +3317,8 @@ def build_hero_stats(
             "key": "perception_lift",
             "value": _round(lift, 2) if lift is not None else None,
             "display": lift_display,
-            "label": "blind→perception lift",
-            "detail": f"mean over {len(gaps)} paired models",
+            "label": "perception minus blind",
+            "detail": f"mean over {len(gaps)} paired configurations · coverage varies",
         }
     )
     return {"schema_version": "0.1", "stats": stats}
@@ -3616,11 +3625,8 @@ def write_adoption_artifacts(
 def leaderboard_og_svg(payload: dict) -> str:
     headline = payload.get("headline") or "MakerBench leaderboard"
     version = str(payload.get("benchmark_version") or "0.1")
-    models = [m for m in payload["models"] if not is_reference_row(m)
-              and (m.get("tracks", {}).get("blind", {}) or {}).get("overall_mean") is not None
-              and (m.get("tracks", {}).get("blind", {}) or {}).get("n_families_scored", 0)
-              >= OVERALL_RANKING_MIN_FAMILIES]
-    leader = models[0] if models else None
+    ranked, _, _ = select_leaderboard_entries(payload["models"])
+    leader = ranked[0][0] if ranked else None
     leader_text = (
         f"Leader: {display_model_full(leader)} - {score_message(leader)}"
         if leader
@@ -3630,7 +3636,7 @@ def leaderboard_og_svg(payload: dict) -> str:
         title="MakerBench Leaderboard",
         subtitle=headline,
         score=leader_text,
-        footer=f"v{version} - math-graded 3D maker benchmark",
+        footer=f"v{version} · Default blind entries · Self-reported scores",
     )
 
 
@@ -3646,6 +3652,7 @@ def model_og_svg(model: dict) -> str:
 def og_svg(title: str, subtitle: str, score: str, footer: str) -> str:
     title = html.escape(truncate_text(title, 54))
     subtitle = html.escape(truncate_text(subtitle, 82))
+    score_width = 1004 if len(score) > 20 else 520
     score = html.escape(truncate_text(score, 46))
     footer = html.escape(truncate_text(footer, 72))
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{title}">
@@ -3656,7 +3663,7 @@ def og_svg(title: str, subtitle: str, score: str, footer: str) -> str:
   <text x="170" y="145" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#15181d">MakerBench</text>
   <text x="98" y="250" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="800" fill="#15181d">{title}</text>
   <text x="98" y="315" font-family="Arial, Helvetica, sans-serif" font-size="29" fill="#5b626d">{subtitle}</text>
-  <rect x="98" y="365" width="520" height="96" rx="18" fill="#ffffff" stroke="#e3e6ea" stroke-width="2"/>
+  <rect x="98" y="365" width="{score_width}" height="96" rx="18" fill="#ffffff" stroke="#e3e6ea" stroke-width="2"/>
   <text x="128" y="426" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" fill="#d6562b">{score}</text>
   <text x="98" y="510" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#5b626d">{footer}</text>
 </svg>
@@ -3780,6 +3787,11 @@ def _viewer_block(entry: dict, rel_prefix: str) -> str:
         f'<span class="mb-viewer-prov">submission sha256 {_esc(str(sha)[:12])}…</span>'
         if sha else ""
     )
+    if entry.get("metrics_only"):
+        return f"""    <h2>Submitted part measurements</h2>
+    <p class="sub">{sub_line}</p>
+    <div class="mb-viewer-readout">{readout}</div>
+    <p class="sub">{sha_html}</p>"""
     return f"""    <h2>Interactive 3D — the submitted part</h2>
     <p class="sub">Rotate the actual geometry this submission produced — math-graded, and never the oracle. {sub_line}</p>
     <div class="mb-viewer" data-mesh="{_esc(mesh_url)}">
@@ -4042,7 +4054,7 @@ def model_page_html(
         "\n" + "\n".join(_viewer_block(e, "../../") for e in viewer_entries)
         if viewer_entries else ""
     )
-    head_extra = _viewer_head("../../") if viewer_entries else ""
+    head_extra = _viewer_head("../../") if any(not e.get("metrics_only") for e in viewer_entries) else ""
 
     body = f"""    <div class="crumb"><a href="{_esc(leaderboard)}">← MakerBench leaderboard</a></div>
     <h1>{_esc(display_model_full(model))}</h1>
@@ -4120,7 +4132,7 @@ def task_detail_html(
 
     entry = (mesh_manifest or {}).get("by_task", {}).get(tid)
     viewer = ("\n" + _viewer_block(entry, "../../")) if entry else ""
-    head_extra = _viewer_head("../../") if entry else ""
+    head_extra = _viewer_head("../../") if entry and not entry.get("metrics_only") else ""
 
     body = f"""    <div class="crumb"><a href="{_esc(leaderboard)}">← MakerBench task families</a></div>
     <h1>{_esc(task_title)}</h1>
@@ -6139,7 +6151,14 @@ def write_prerendered_index(index_src: Path, index_out: Path, payload: dict,
         encoding="utf-8",
     )
 
+    catalog = index_src.parent / "grand-challenges.json"
+    gallery = Path("grand-challenges.html")
+    if catalog.exists() or (index_src.parent / gallery).exists():
+        page = GALLERY.render(catalog, ROBOTS_META_TAG)
+        (index_out.parent / gallery).write_text(NAV.decorate_html(page, gallery), encoding="utf-8")
+
     NAV.write_static_headers(index_src.parent, index_out.parent, skip={
+        gallery.name,
         index_src.name, "matchups.html", "landscape.html", "tasks.html", "arena.html", "charts.html", "leaderboard.html",
         "run.html",
     })
@@ -6296,6 +6315,13 @@ def main() -> None:
     # Read the viewer mesh manifest (produced by makerbench/viewer_export.py) if
     # present; absent → no viewers, pages stay byte-stable.
     mesh_manifest = load_mesh_manifest(args.out.parent / "meshes.json")
+    # Keep the original manifest for local viewer exports. Public Pages ships
+    # the measured quantities without reconstructable submission geometry.
+    for entry in mesh_manifest["by_task"].values():
+        entry["metrics_only"] = True
+    for entries in mesh_manifest["by_row"].values():
+        for entry in entries:
+            entry["metrics_only"] = True
     badge_dir = args.badge_dir or (args.out.parent / "badges")
     write_adoption_artifacts(
         payload,

@@ -22,6 +22,7 @@ def heatmap_page():
             browser = runtime.chromium.launch(headless=True)
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/charts.html', wait_until='networkidle')
+            page.locator(".legacy > summary").click()
             page.wait_for_selector('.family-heatmap-table')
             yield page
             browser.close()
@@ -173,6 +174,7 @@ def test_zero_missing_coverage_ties_and_empty_track(heatmap_page, width):
     page.route(pattern, lambda route: route.fulfill(content_type='application/json', body=json.dumps(payload)))
     try:
         page.reload(wait_until='networkidle')
+        page.locator(".legacy > summary").click()
         for track in ('blind', 'perception'):
             page.locator(f'#track-toggle button[data-track="{track}"]').click()
             assert [r['id'] for r in _rows(page)][:4] == ['0', '1', '2', '3']
@@ -193,9 +195,11 @@ def test_zero_missing_coverage_ties_and_empty_track(heatmap_page, width):
             for tr in row['tracks'].values():
                 tr['families'] = {key: None for key in tr['families']}
         page.reload(wait_until='networkidle')
+        page.locator(".legacy > summary").click()
         assert page.locator('.heatmap-empty').inner_text() == 'No family scores on this track yet.'
         assert page.locator('.heatmap-family-heading').count() == 0
         assert '3 empty families hidden' in page.locator('.heatmap-summary').inner_text()
     finally:
         page.unroute(pattern)
         page.reload(wait_until='networkidle')
+        page.locator(".legacy > summary").click()

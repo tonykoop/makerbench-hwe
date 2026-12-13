@@ -2007,8 +2007,17 @@
 
   function rerenderCharts() {
     if (!DATA) return;
+    if (window.MakerRadar) window.MakerRadar(DATA, TRACK);
     if (document.getElementById("family-heatmap")) renderFamilyHeatmap();
+    const offline = document.getElementById("chart-offline");
+    if (offline) {
+      const ready = typeof Chart !== "undefined";
+      offline.hidden = ready;
+      document.querySelectorAll(".legacy .chart-grid > .card:not(.family-heatmap-card)")
+        .forEach(card => { card.hidden = !ready; });
+    }
     if (typeof Chart === "undefined") return;
+    if (window.MakerRadar && !document.querySelector(".legacy")?.open) return;
     if (document.getElementById("chart-efficiency")) renderEfficiencyChart();
     if (document.getElementById("profile-grid")) renderProfileCharts();
     if (document.getElementById("chart-hist")) renderHistChart();
@@ -2572,6 +2581,12 @@
   }
 
   // ---- track toggle -------------------------------------------------------
+  if (document.getElementById("radar-plot")) {
+    const library = document.querySelector('script[src*="chart.umd"]');
+    if (library) library.addEventListener("load", rerenderCharts);
+    document.querySelector(".legacy")?.addEventListener("toggle", rerenderCharts);
+  }
+
   function setTrack(track) {
     TRACK = track;
     Array.prototype.forEach.call(document.querySelectorAll("#track-toggle button"), function (b) {

@@ -89,7 +89,7 @@ def test_heat_color_ramps_and_vacancy_alpha():
     low = gen._heat_color(0.0, vacancy=False)
     high = gen._heat_color(1.0, vacancy=False)
     assert low != high
-    assert gen._heat_color(None, vacancy=False) == "#efe9dc"
+    assert gen._heat_color(None, vacancy=False) == "#e2e9ec"
     # vacancy cells are rendered semi-transparent
     assert "0.55" in gen._heat_color(0.8, vacancy=True)
 

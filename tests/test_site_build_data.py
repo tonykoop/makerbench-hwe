@@ -54,11 +54,17 @@ class _AnchorAndIdParser(HTMLParser):
 
 
 def test_published_site_pages_carry_noai_meta():
-    """Every committed public HTML page carries the same per-page robots signal."""
+    """Keep the two development previews unindexed and the public signal elsewhere."""
+    def robots_tag(path):
+        tag = build_data.ROBOTS_META_TAG
+        if path.relative_to(ROOT / "site").as_posix() in {"grand-challenges.html", "replays/index.html", "compare.html", "pcb.html", "planetary.html"}:
+            return tag.replace('content="index, follow,', 'content="noindex, nofollow,')
+        return tag
+
     missing = [
         path.relative_to(ROOT).as_posix()
         for path in sorted((ROOT / "site").glob("**/*.html"))
-        if build_data.ROBOTS_META_TAG not in path.read_text(encoding="utf-8")
+        if robots_tag(path) not in path.read_text(encoding="utf-8")
     ]
     assert missing == []
 
@@ -520,8 +526,8 @@ def test_site_marks_and_pins_human_baseline_as_reference(tmp_path):
     assert order == ["real-model", "human-baseline"]
 
     # The headline leader is the real model, not the higher-scoring reference.
-    assert "deterministic geometry, physics and manufacturing checks" in payload["headline"]
-    assert "1 model(s)" in payload["headline"]
+    assert "Blind-track configurations: 1." in payload["headline"]
+    assert "Measured 1 of 1 registered families." in payload["headline"]
     assert "human-baseline" not in payload["headline"]
 
     # The OG share leader also skips the reference row.
@@ -1873,7 +1879,7 @@ def test_landing_nav_and_footer_expose_required_surfaces():
     required = {
         "Leaderboard": "leaderboard.html",
         "Charts": "charts.html",
-        "Domains & tasks": "tasks.html",
+        "Domains & tasks": "domains.html",
         "Ecosystem": "https://github.com/tonykoop/makerbench-hwe#readme",
         "Tracks & leagues": "https://github.com/tonykoop/makerbench-hwe/blob/main/docs/WORKFLOW_TRACK.md",
         "Opportunity Matrix": "opportunity-matrix.html",

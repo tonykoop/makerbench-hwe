@@ -5,17 +5,18 @@ import re
 
 PRIMARY = (
     ('Leaderboard', 'leaderboard.html'),
-    ('Run', 'run.html'),
-    ('Challenges', 'challenge.html'),
-    ('Tasks', 'tasks.html'),
+    ('Missions', 'grand-challenges.html'),
+    ('Compare', 'compare.html'),
     ('Charts', 'charts.html'),
-    ('Arena', 'arena.html'),
+    ('Domains', 'domains.html'),
+    ('Run', 'run.html'),
     ('About', 'index.html#about'),
 )
 MORE = (
-    ('Matchups', 'matchups.html'),
+    ('Challenge inspector', 'challenge.html'),
+    ('Planetary Engineering', 'planetary.html'),
+    ('PCB Engineering', 'pcb.html'),
     ('Methodology', 'index.html#methodology'),
-    ('Domains', 'domains.html'),
     ('Landscape', 'landscape.html'),
     ('Opportunity Matrix', 'opportunity-matrix.html'),
     ('Explorer', 'explorer.html'),
@@ -105,8 +106,9 @@ def decorate_html(source: str, page: Path) -> str:
 
 
 def write_static_headers(source_site: Path, output_site: Path, *, skip: set[str] | None = None) -> None:
-    """Keep hand-authored root/blog pages current in normal and drift builds."""
+    """Keep hand-authored root, blog and replay pages current in normal and drift builds."""
     sources = sorted(source_site.glob('*.html')) + sorted((source_site / 'blog').glob('*.html'))
+    sources.extend(sorted((source_site / 'replays').glob('*.html')))
     for source in sources:
         relative = source.relative_to(source_site)
         target = output_site / relative

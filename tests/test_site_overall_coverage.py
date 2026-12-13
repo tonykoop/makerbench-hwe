@@ -70,3 +70,19 @@ def test_hero_selects_highest_qualifying_score_independent_of_input_order():
         f'winner · {minimum}/49 families · one default variant per model, '
         f'min {minimum} families · not an official ranking'
     )
+
+
+def test_share_card_uses_the_default_leaderboard_variant():
+    models = [
+        {"identifier": name, "model_family": family, "tracks": {
+            "blind": {"overall_mean": score, "n_families_scored": count}}}
+        for name, family, score, count in [
+            ("narrow", "one", 3.6, 4),
+            ("broad", "one", 2.0, 12),
+            ("default-leader", "two", 2.9, 11),
+        ]
+    ]
+    card = builder.leaderboard_og_svg({"models": models})
+    assert "Leader: default-leader" in card
+    assert "2.90/4" in card
+    assert "narrow" not in card

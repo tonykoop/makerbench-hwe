@@ -23,7 +23,7 @@ def load(name, path):
 
 nav = load('shared_site_navigation', SITE / 'navigation.py')
 drift = load('navigation_drift', SITE / 'check_data_drift.py')
-PRIMARY = ('Leaderboard', 'Run', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About')
+PRIMARY = ('Leaderboard', 'Missions', 'Compare', 'Charts', 'Domains', 'Run', 'About')
 
 
 def test_every_published_page_has_the_shared_prerendered_header():
@@ -43,7 +43,10 @@ def test_every_published_page_has_the_shared_prerendered_header():
 def test_navigation_has_one_canonical_destination_per_primary_link():
     assert tuple(label for label, _ in nav.PRIMARY) == PRIMARY
     destinations = dict(nav.PRIMARY + nav.MORE)
-    for name in ('Leaderboard', 'Matchups', 'Charts', 'Tasks', 'Arena', 'Landscape'):
+    assert destinations["Missions"] == "grand-challenges.html"
+    assert destinations["Compare"] == "compare.html"
+    assert {"Tasks", "Arena", "Matchups"}.isdisjoint(destinations)
+    for name in ('Leaderboard', 'Domains', 'Charts', 'Run', 'Landscape'):
         assert destinations[name] == name.lower() + '.html'
     assert ('Methodology', 'index.html#methodology') in nav.MORE
     assert 'Methodology' not in dict(nav.PRIMARY)

@@ -47,6 +47,7 @@ def test_profile_comparison_and_grid(source, width):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}/charts.html", wait_until="networkidle")
+            page.locator(".legacy > summary").click()
             page.wait_for_function("typeof Chart !== 'undefined' && Chart.getChart('chart-profile-0')")
             for track in ("blind", "perception"):
                 page.locator(f'#track-toggle button[data-track="{track}"]').click()
@@ -115,6 +116,8 @@ def test_profile_comparison_and_grid(source, width):
             page.route("**/data/leaderboard.json", lambda route: route.fulfill(
                 content_type="application/json", body=json.dumps(payload)))
             page.reload(wait_until="networkidle")
+            page.locator(".legacy > summary").click()
+            page.wait_for_selector(".profile-picker input", state="attached")
             assert page.locator('.profile-picker input').count() == 1
             assert page.locator('.profile-unavailable').inner_text().startswith("No profile data yet:")
             page.locator('.profile-picker input').check()
@@ -124,7 +127,9 @@ def test_profile_comparison_and_grid(source, width):
             assert "Select up to 3" in page.locator('.profile-plots').inner_text()
             blind[0]["tracks"]["blind"]["capability_profile"][axis]["mean_score"] = None
             page.reload(wait_until="networkidle")
+            page.locator(".legacy > summary").click()
             assert page.locator('.profile-plots canvas').count() == 0
+            page.wait_for_selector(".profile-plots")
             assert "No chartable" in page.locator('.profile-plots').inner_text()
             assert not errors
             browser.close()
