@@ -1,30 +1,6 @@
 // inspect.js — page controller for site/inspect.html (#107 Inspect-a-Run gallery).
 //
-// Fetches data/inspect.json, renders a left-rail picker, and builds a fresh
-// .mb-inspect host for each selected artifact so the old WebGL context is
-// dropped before a new one starts.  All user-supplied text is set via
-// textContent / setAttribute (no innerHTML with artifact data) to avoid XSS.
-//
-// Only PUBLIC submission geometry (site/assets/meshes/*) is ever referenced.
-// Oracle geometry is never touched here.
-
-import { initInspect } from "./inspect-run.js";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Escape a string for safe use as an HTML attribute value (belt-and-suspenders
- *  on top of setAttribute, which is already safe — kept for clarity). */
-function esc(v) {
-  return String(v)
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-/** Safely set text content of an element. */
+// Display published measurements without requesting the underlying mesh.
 function setText(el, text) {
   el.textContent = String(text ?? "");
 }
@@ -38,64 +14,10 @@ let detailEl = null; // .mb-inspect-detail (right panel, replaced on each pick)
 let currentId = null;
 
 // ---------------------------------------------------------------------------
-// Build a fresh .mb-inspect host and call initInspect() on it.
-// Drops the previous host (and its WebGL context) entirely.
-// ---------------------------------------------------------------------------
-
 function buildHost(artifact) {
-  // Verdict check keys the spec defines.
-  const checks = [
-    { key: "no-interference", label: "No interference" },
-    { key: "wall-thickness",  label: "Wall thickness" },
-    { key: "thread-pitch",    label: "Thread pitch" },
-    { key: "mass-constraint", label: "Mass" },
-  ];
-
   const host = document.createElement("div");
   host.className = "mb-inspect";
-  host.setAttribute("data-artifact", esc(artifact.mesh));
-  if (artifact.dfm_min_wall_mm != null) {
-    host.setAttribute("data-min-wall", String(Number(artifact.dfm_min_wall_mm)));
-  }
-  if (Array.isArray(artifact.interference_zones) && artifact.interference_zones.length) {
-    host.setAttribute("data-interference", JSON.stringify(artifact.interference_zones));
-  }
-
-  // ---- canvas box (required) ----
-  const canvasBox = document.createElement("div");
-  canvasBox.className = "mb-inspect-canvas";
-  host.appendChild(canvasBox);
-
-  // ---- mode button bar ----
-  const bar = document.createElement("div");
-  bar.className = "mb-inspect-bar";
-  bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "View mode");
-
-  const modes = [
-    { mode: "solid",        label: "Solid" },
-    { mode: "heatmap",      label: "Wall heat-map" },
-    { mode: "interference", label: "Interference" },
-    { mode: "wireframe",    label: "Wireframe" },
-  ];
-  for (const { mode, label } of modes) {
-    const btn = document.createElement("button");
-    btn.className = "mb-inspect-mode";
-    btn.setAttribute("data-mode", mode);
-    btn.setAttribute("aria-pressed", mode === "solid" ? "true" : "false");
-    btn.setAttribute("type", "button");
-    setText(btn, label);
-    bar.appendChild(btn);
-  }
-  host.appendChild(bar);
-
-  // ---- legend ----
-  const legend = document.createElement("div");
-  legend.className = "mb-inspect-legend";
-  host.appendChild(legend);
-
-  // ---- metrics row ----
-  if (Array.isArray(artifact.metrics) && artifact.metrics.length) {
+  if (Array.isArray(artifact.metrics)) {
     const readout = document.createElement("div");
     readout.className = "mb-inspect-readout";
     for (const m of artifact.metrics) {
@@ -114,55 +36,15 @@ function buildHost(artifact) {
     host.appendChild(readout);
   }
 
-  // ---- verdict panel ----
-  const verdict = document.createElement("div");
-  verdict.className = "mb-inspect-verdict";
-  verdict.setAttribute("role", "list");
-
-  const score = typeof artifact.score === "number" ? artifact.score : null;
-
-  for (const { key, label } of checks) {
-    const card = document.createElement("div");
-    card.className = "mb-inspect-check";
-    card.setAttribute("data-check", key);
-    card.setAttribute("role", "listitem");
-
-    // Derive a simple pass/fail/na state from score + check type.
-    // A score of 4 means all checks pass; partial scores give partial info.
-    // We only mark definitive fails or passes; anything uncertain is "na".
-    let state = "na";
-    if (score !== null) {
-      if (key === "no-interference") {
-        state = score >= 2 ? "pass" : "fail";
-      } else if (key === "wall-thickness") {
-        // DFM (level 4) check
-        state = score >= 4 ? "pass" : (score === 0 ? "na" : "na");
-        // Only definitive if we have wall data
-        if (artifact.dfm_min_wall_mm != null && artifact.min_wall_mm != null) {
-          state = artifact.min_wall_mm >= artifact.dfm_min_wall_mm ? "pass" : "fail";
-        }
-      } else if (key === "mass-constraint") {
-        state = score >= 3 ? "pass" : "na";
-      }
-      // thread-pitch stays "na" unless we have specific data
-    }
-    card.setAttribute("data-state", state);
-
-    const icon = document.createElement("span");
-    icon.className = "mb-check-icon";
-    icon.setAttribute("aria-hidden", "true");
-    setText(icon, state === "pass" ? "✓" : state === "fail" ? "✗" : "–");
-
-    const name = document.createElement("span");
-    name.className = "mb-check-label";
-    setText(name, label);
-
-    card.appendChild(icon);
-    card.appendChild(name);
-    verdict.appendChild(card);
+  const score = document.createElement("p");
+  setText(score, typeof artifact.score === "number" ? "Recorded score " + artifact.score + " / 4" : "Score unavailable");
+  host.appendChild(score);
+  if (artifact.source_sha256) {
+    const source = document.createElement("p");
+    source.className = "mb-inspect-note";
+    setText(source, "Submission SHA-256 · " + artifact.source_sha256.slice(0, 12) + "…");
+    host.appendChild(source);
   }
-  host.appendChild(verdict);
-
   return host;
 }
 
@@ -213,7 +95,7 @@ function buildPicker(artifacts) {
 }
 
 // ---------------------------------------------------------------------------
-// Select an artifact: update picker state, build host, call initInspect.
+// Select an artifact: update picker state and build the measurement panel.
 // ---------------------------------------------------------------------------
 
 function selectArtifact(artifact, artifacts) {
@@ -231,7 +113,7 @@ function selectArtifact(artifact, artifacts) {
     btn.classList.toggle("is-active", active);
   });
 
-  // Replace the detail node entirely (drops the old WebGL context).
+  // Replace the prior measurement panel.
   detailEl.innerHTML = "";
 
   const header = document.createElement("div");
@@ -256,9 +138,6 @@ function selectArtifact(artifact, artifacts) {
 
   const host = buildHost(artifact);
   detailEl.appendChild(host);
-
-  // Boot the viewer on the freshly-attached host.
-  initInspect(host);
 }
 
 // ---------------------------------------------------------------------------
@@ -305,7 +184,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!artifacts.length) {
         showEmptyState(
           "No inspectable artifacts yet. " +
-          "Meshes are generated from submissions by `python -m makerbench.viewer_export`."
+          "Check the published run library for available records."
         );
         return;
       }
@@ -329,7 +208,7 @@ document.addEventListener("DOMContentLoaded", () => {
       console.warn("inspect.js: could not load data/inspect.json —", err);
       showEmptyState(
         "No inspectable artifacts yet. " +
-        "Meshes are generated from submissions by `python -m makerbench.viewer_export`."
+        "Check the published run library for available records."
       );
     });
 });

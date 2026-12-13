@@ -46,27 +46,17 @@ def esc(value) -> str:
 
 
 def _heat_color(score, *, vacancy: bool) -> str:
-    """Cream->cedar->lapis ramp; vacancies render lighter (dashed border in CSS)."""
+    """Light mint through teal, with a separate vacancy treatment."""
     if score is None:
-        return "#efe9dc"
+        return "#e2e9ec"
     s = max(0.0, min(1.0, float(score)))
-    # interpolate cream(248,244,233) -> cedar(185,139,71) -> lapis(30,58,138)
-    if s < 0.5:
-        t = s / 0.5
-        r = int(248 + (185 - 248) * t)
-        g = int(244 + (139 - 244) * t)
-        b = int(233 + (71 - 233) * t)
-    else:
-        t = (s - 0.5) / 0.5
-        r = int(185 + (30 - 185) * t)
-        g = int(139 + (58 - 139) * t)
-        b = int(71 + (138 - 71) * t)
+    r,g,b = (round(lo + (hi-lo)*s) for lo,hi in zip((232,248,243),(9,82,79)))
     alpha = 0.55 if vacancy else 1.0
     return f"rgba({r},{g},{b},{alpha})"
 
 
 def _text_color(score) -> str:
-    return "#fff" if isinstance(score, (int, float)) and score >= 0.6 else "#1f1a14"
+    return "#fff" if isinstance(score, (int, float)) and score >= 0.62 else "#1f1a14"
 
 
 def render_heatmap(cube: dict) -> str:
@@ -96,7 +86,7 @@ def render_heatmap(cube: dict) -> str:
                 score = coord["score"]
                 vacancy = not coord["has_evidence"]
                 bg = _heat_color(score, vacancy=vacancy)
-                fg = _text_color(score)
+                fg = "#102629" if vacancy else _text_color(score)
                 cls = "vac" if vacancy else "proven"
                 txt = f"{score:.2f}" if isinstance(score, (int, float)) else "—"
                 title = (
@@ -148,37 +138,33 @@ HTML_TEMPLATE = """\
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="index, follow, noai, noimageai" />
-<title>MakerBench · Opportunity Matrix (CAD Lore)</title>
+<title>Opportunity Matrix · MakerBench</title>
+<link rel="stylesheet" href="assets/app.css">
 <style>
-:root{{--walnut:#3d2817;--cedar:#b98b47;--cream:#f8f4e9;--paper:#fff;--lapis:#1e3a8a;--gold:#d4a017;--ink:#1f1a14;--muted:#6b5e4d;--rule:#e0d6c5;--ui:"Inter","Helvetica Neue",Arial,sans-serif;--serif:Georgia,serif;--mono:ui-monospace,Menlo,Consolas,monospace}}
-*,*::before,*::after{{box-sizing:border-box}}
-body{{margin:0;background:var(--cream);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.5}}
-a{{color:var(--lapis)}}
-.app-bar{{position:sticky;top:0;z-index:30;background:var(--walnut);color:var(--cream);border-bottom:3px solid var(--gold);display:flex;align-items:center;gap:18px;padding:12px 22px}}
-.app-bar .wm{{font-family:var(--serif);font-size:20px;color:var(--gold)}}
-.app-bar .tag{{font-size:13px;color:var(--cream);opacity:.85}}
-.wrap{{max-width:1400px;margin:0 auto;padding:24px 24px 80px}}
-.hero h1{{font-family:var(--serif);font-size:30px;color:var(--walnut);margin:0 0 4px}}
-.hero p{{color:var(--muted);max-width:820px;margin:0 0 6px}}
-.stats{{display:flex;gap:12px;margin:14px 0}}
-.stat{{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:9px 16px;min-width:120px}}
+:root{{--walnut:var(--text);--cedar:var(--accent);--cream:var(--bg-soft);--paper:var(--bg-elev);--lapis:var(--text);--ink:var(--text);--muted:var(--text-soft);--rule:var(--border);--ui:var(--font);--serif:var(--font)}}
+.wrap{{max-width:1180px;margin:auto;padding:26px 20px 60px}}
+.hero{{border:0;padding:8px 0}}
+.hero h1{{font-size:clamp(2rem,4.5vw,3.2rem);line-height:1.06;letter-spacing:-.045em;margin:8px 0 14px}}
+.hero p{{color:var(--text-soft);max-width:74ch;margin:6px 0;line-height:1.56}}
+.stats{{display:flex;gap:12px;margin:14px 0;flex-wrap:wrap}}
+.stat{{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:9px 16px;min-width:120px}}
 .stat .k{{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}}
 .stat .v{{font-family:var(--serif);font-size:21px;color:var(--walnut)}}
-.layout{{display:grid;grid-template-columns:1fr 320px;gap:22px;align-items:start}}
-@media(max-width:1000px){{.layout{{grid-template-columns:1fr}}}}
-.facet{{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:12px 14px;margin-bottom:16px}}
+.layout{{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:22px;align-items:start}}
+@media(max-width:1000px){{.layout{{grid-template-columns:minmax(0,1fr)}}}}
+.facet{{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:18px 16px;margin-bottom:16px}}
 .facet h3{{font-family:var(--serif);color:var(--walnut);margin:0 0 8px;font-size:17px}}
 .scroll{{overflow-x:auto}}
-table.heat{{border-collapse:collapse;font-size:12px}}
-table.heat th{{font-weight:600;color:var(--muted)}}
+table.heat{{background:white;border-collapse:collapse;font-size:12px}}
+table.heat th{{font-weight:600;color:#334751;background:#f2f7f6}}
 table.heat .corner{{text-align:left;font-size:10px;color:var(--muted);padding:4px 6px}}
-table.heat .rowh{{text-align:right;padding:4px 8px;color:var(--walnut);white-space:nowrap}}
+table.heat .rowh{{text-align:right;padding:4px 8px;color:#334751;white-space:nowrap}}
 table.heat th.rot{{height:84px;vertical-align:bottom;padding:0 2px}}
 table.heat th.rot span{{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:11px}}
-td.cell{{width:46px;height:30px;text-align:center;font-family:var(--mono);font-size:11px;border:1px solid rgba(255,255,255,.5);border-radius:2px}}
+td.cell{{background-clip:padding-box;min-width:40px;width:46px;height:30px;text-align:center;font-family:var(--mono);font-size:11px;border:1px solid rgba(255,255,255,.5);border-radius:2px}}
 td.cell.vac{{border:1px dashed var(--cedar)}}
-td.na{{width:46px;height:30px;background:repeating-linear-gradient(45deg,#f2ecdf,#f2ecdf 4px,#e9e1cf 4px,#e9e1cf 8px)}}
-aside{{position:sticky;top:70px}}
+td.na{{width:46px;height:30px;background:repeating-linear-gradient(45deg,#f3f6f7,#f3f6f7 4px,#dbe5e7 4px,#dbe5e7 8px)}}
+aside{{align-self:start}}
 aside h2{{font-family:var(--serif);color:var(--walnut);font-size:19px;margin:0 0 4px}}
 aside .sub{{color:var(--muted);font-size:13px;margin:0 0 10px}}
 .vac-list{{list-style:none;margin:0;padding:0;counter-reset:none}}
@@ -192,10 +178,9 @@ footer{{margin-top:40px;color:var(--muted);font-size:12px;font-family:var(--mono
 .formula{{font-family:var(--mono);font-size:12px;color:var(--muted)}}
 </style></head>
 <body>
-<div class="app-bar"><span class="wm">MakerBench</span><span class="tag">Opportunity Matrix · CAD Lore · mb#120</span></div>
 <div class="wrap">
-<div class="hero"><h1>Opportunity Matrix — "CAD Lore"</h1>
-<p>The space of AI-HWE workflow <em>combinations</em> — LLM model × CAD host × plugin/bridge — scored to show which coordinates are proven powerful and which are empty <strong>plugin vacancies</strong> worth building. High score = proven combo. High potential but empty (dashed) = the build backlog.</p>
+<div class="hero"><div class="eyebrow">Research planning · Workflow coverage</div><h1>Opportunity Matrix</h1>
+<p>Which model, CAD application and connector combinations still need a trial? Dashed cells mark plugin vacancies. Their values estimate potential and do not represent measured benchmark scores.</p>
 <p class="formula">score = {weights}</p></div>
 <div class="stats">
   <div class="stat"><div class="k">Coordinates</div><div class="v">{n_coords}</div></div>
@@ -203,17 +188,17 @@ footer{{margin-top:40px;color:var(--muted);font-size:12px;font-family:var(--mono
   <div class="stat"><div class="k">Vacancies</div><div class="v">{n_vac}</div></div>
 </div>
 <div class="legend">
-  <span><span class="sw" style="background:rgba(248,244,233,1);border:1px solid #e0d6c5"></span>low</span>
-  <span><span class="sw" style="background:rgba(185,139,71,1)"></span>mid</span>
-  <span><span class="sw" style="background:rgba(30,58,138,1)"></span>high</span>
+  <span><span class="sw" style="background:rgb(232,248,243);border:1px solid #c0d5d5"></span>low</span>
+  <span><span class="sw" style="background:rgb(121,165,161)"></span>mid</span>
+  <span><span class="sw" style="background:rgb(9,82,79)"></span>high</span>
   <span><span class="sw" style="border:1px dashed var(--cedar)"></span>vacancy (no evidence — potential shown)</span>
-  <span><span class="sw" style="background:repeating-linear-gradient(45deg,#f2ecdf,#f2ecdf 3px,#e9e1cf 3px,#e9e1cf 6px)"></span>incompatible</span>
+  <span><span class="sw" style="background:repeating-linear-gradient(45deg,#f3f6f7,#f3f6f7 3px,#dbe5e7 3px,#dbe5e7 6px)"></span>incompatible</span>
 </div>
 <div class="layout">
 <main>{heatmaps}</main>
 <aside>
   <h2>Top Vacancies</h2>
-  <p class="sub">Ranked empty high-potential coordinates = the build backlog. Filling the top cell is the highest-leverage next stack to stand up.</p>
+  <p class="sub">Candidate integrations ordered by estimated potential. Validate each with a real run before drawing conclusions.</p>
   {vacancies}
 </aside>
 </div>

@@ -25,6 +25,7 @@ def page():
             browser = runtime.chromium.launch(headless=True)
             tab = browser.new_page()
             tab.goto(f"http://127.0.0.1:{server.server_port}/charts.html", wait_until="networkidle")
+            tab.locator(".legacy > summary").click()
             tab.wait_for_function("window.MakerBenchEfficiency && Chart.getChart('chart-efficiency')")
             yield tab
             browser.close()
@@ -201,6 +202,7 @@ def test_effort_legend_reports_overflow_without_hiding_dots(page, width, shown):
     try:
         page.set_viewport_size({"width": width, "height": 1000})
         page.reload(wait_until="networkidle")
+        page.locator(".legacy > summary").click()
         page.locator('#track-toggle button[data-track="blind"]').click()
         page.locator('#efficiency-metric-toggle button[data-metric="time"]').click()
         assert page.locator('.efficiency-legend-entry').count() == shown
@@ -214,6 +216,7 @@ def test_effort_legend_reports_overflow_without_hiding_dots(page, width, shown):
     finally:
         page.unroute(pattern)
         page.reload(wait_until="networkidle")
+        page.locator(".legacy > summary").click()
 
 
 def test_single_dot_keeps_ticks_and_a_visible_frontier(page):
@@ -226,6 +229,7 @@ def test_single_dot_keeps_ticks_and_a_visible_frontier(page):
     page.route(pattern, lambda route: route.fulfill(content_type="application/json", body=json.dumps(payload)))
     try:
         page.reload(wait_until="networkidle")
+        page.locator(".legacy > summary").click()
         page.locator('#track-toggle button[data-track="blind"]').click()
         page.locator('#efficiency-metric-toggle button[data-metric="time"]').click()
         assert page.evaluate("""() => {
@@ -238,6 +242,7 @@ def test_single_dot_keeps_ticks_and_a_visible_frontier(page):
     finally:
         page.unroute(pattern)
         page.reload(wait_until="networkidle")
+        page.locator(".legacy > summary").click()
 
 
 @pytest.mark.parametrize("track", ["blind", "perception"])

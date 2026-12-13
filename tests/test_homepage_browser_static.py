@@ -103,6 +103,7 @@ def test_ecosystem_never_exposes_private_or_unverified_nodes(javascript):
             page.route('**/data/leaderboard.json', lambda route: route.fulfill(
                 content_type='application/json', body=json.dumps(payload)))
             page.goto(base+'/', wait_until='domcontentloaded')
+            page.locator('#ecosystem > details > summary').click()
             if javascript:
                 page.locator('#eco-map svg').wait_for(state='visible')
             section = page.locator('#ecosystem')

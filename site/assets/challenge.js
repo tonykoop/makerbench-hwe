@@ -475,7 +475,7 @@
           return Number(m.pcb_width_mm).toFixed(0) + "×" + Number(m.pcb_height_mm).toFixed(0) + " mm · " + (m.routed_tracks || 0) + " tr";
         },
         tabs: [
-          { id: "preview_stl", label: "Interactive 3D CAD", is3d: true },
+          { id: "preview_stl", label: "Design summary", is3d: true },
           { id: "kicad_pcb_png", label: "Entrant KiCad PCB Layout" },
           { id: "overview_png", label: "Enclosure + COTS Overlay" },
           { id: "fea_stress_png", label: "CalculiX Clip & 50G FEA" }
@@ -512,7 +512,7 @@
         val5: function (m) { return fmt(m.von_mises_stress_mpa, "MPa", 2); },
         val6: function (m) { return fmt(m.displacement_mm, "mm", 3); },
         tabs: [
-          { id: "preview_stl", label: "Interactive 3D CAD", is3d: true },
+          { id: "preview_stl", label: "Design summary", is3d: true },
           { id: "overview_png", label: "Clip + COTS Overlay" },
           { id: "fea_stress_png", label: "CalculiX Clip & 50G FEA" },
           { id: "kicad_pcb_png", label: "KiCad PCB Layout (WRF-PACK)", fallbackKey: "reference_pcb_png" }
@@ -548,7 +548,7 @@
         val5: function (m) { return fmt(m.helmholtz_hz, "Hz", 1); },
         val6: function (m) { return fmt(m.max_string_break_pct, "%", 1); },
         tabs: [
-          { id: "preview_stl", label: "Interactive 3D CAD", is3d: true },
+          { id: "preview_stl", label: "Design summary", is3d: true },
           { id: "overview_png", label: "Kora Geometry Overview" },
           { id: "acoustics_report_png", label: "Acoustics & 21-String Physics" },
           { id: "fea_stress_png", label: "CalculiX 1 kN Tension FEA" }
@@ -586,7 +586,7 @@
       val5: function (m) { return fmt(m.drag_force_n, "N", 2); },
       val6: function (m) { return fmt(m.lift_force_n, "N", 2); },
       tabs: [
-        { id: "preview_stl", label: "Interactive 3D CAD", is3d: true },
+        { id: "preview_stl", label: "Design summary", is3d: true },
         { id: "overview_png", label: "Pod + COTS Overlay" },
         { id: "cfd_wind_tunnel_png", label: "OpenFOAM 70 mph CFD" },
         { id: "fea_stress_png", label: "CalculiX 5G FEA Stress" }
@@ -687,23 +687,12 @@
         replayHost.appendChild(el("img", { src: entry.artifacts.replay_gif, alt: entry.entrant_id + " animated replay" }));
       }
     } else if (activeTabDef.is3d && activeAsset) {
-      var viewerHost = el("div", { class: "ch-3d-host" });
-      frame.appendChild(viewerHost);
-      var mountOpts = {
-        stlUrl: activeAsset,
-        cotsKit: ch.cots_kit || [],
-        domain: ch.domain || ""
-      };
-      var tryMount = function (tries) {
-        if (window.MakerBenchChallenge3D && window.MakerBenchChallenge3D.mount) {
-          window.MakerBenchChallenge3D.mount(viewerHost, mountOpts);
-        } else if (tries > 0) {
-          setTimeout(function () { tryMount(tries - 1); }, 80);
-        } else {
-          viewerHost.textContent = "3D viewer module did not load; switch tabs to view renders.";
-        }
-      };
-      setTimeout(function () { tryMount(25); }, 0);
+      // Preserve existing preview_stl deep links without requesting a CAD file.
+      var overview = (entry.artifacts || {}).overview_png;
+      if (overview) {
+        frame.appendChild(el("img", { src: overview, alt: entry.entrant_id + " design overview" }));
+      }
+      frame.appendChild(el("p", { class: "muted-note", text: "The public exhibit shows the recorded measurements below. The source mesh is withheld." }));
     } else if (activeAsset) {
       frame.appendChild(el("img", {
         src: activeAsset,

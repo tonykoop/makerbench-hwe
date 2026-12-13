@@ -80,7 +80,9 @@ class DriftReport:
         return "\n".join(lines)
 
 
-def _copy_build_inputs(source_data: Path, generated_data: Path) -> None:
+def _copy_build_inputs(
+    source_data: Path, generated_data: Path, *, copy_archive: bool = True
+) -> None:
     for name in BUILD_DATA_INPUTS:
         src = source_data / name
         if src.exists():
@@ -88,15 +90,15 @@ def _copy_build_inputs(source_data: Path, generated_data: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     archive_src = source_data / "archive"
-    if archive_src.exists():
+    if copy_archive and archive_src.exists():
         shutil.copytree(archive_src, generated_data / "archive", dirs_exist_ok=True)
 
 
-def _run_build_data(repo_root: Path, generated_site: Path) -> None:
+def _run_build_data(repo_root: Path, generated_site: Path, *, copy_archive: bool = True) -> None:
     generated_data = generated_site / "data"
     source_site = repo_root / "site"
     source_data = source_site / "data"
-    _copy_build_inputs(source_data, generated_data)
+    _copy_build_inputs(source_data, generated_data, copy_archive=copy_archive)
     cmd = [
         sys.executable,
         str(source_site / "build_data.py"),
@@ -229,7 +231,15 @@ def compare_prerendered_index(committed_site: Path, generated_site: Path) -> Dri
     return DriftReport(changed=(), missing=(), extra=())
 
 
-REQUIRED_DETAIL_PAGES = ("matchups.html", "landscape.html", "tasks.html", "arena.html", "charts.html", "leaderboard.html", "run.html")
+REQUIRED_DETAIL_PAGES = (
+    "matchups.html",
+    "landscape.html",
+    "tasks.html",
+    "arena.html",
+    "charts.html",
+    "leaderboard.html",
+    "run.html",
+)
 
 
 def compare_static_pages(committed_site: Path, generated_site: Path) -> DriftReport:
@@ -237,7 +247,8 @@ def compare_static_pages(committed_site: Path, generated_site: Path) -> DriftRep
     expected = set(REQUIRED_DETAIL_PAGES)
     for root in (committed_site, generated_site):
         expected.update(p.relative_to(root).as_posix() for p in root.glob("*.html"))
-        expected.update(p.relative_to(root).as_posix() for p in (root / "blog").glob("*.html"))
+        for folder in ("blog", "replays"):
+            expected.update(p.relative_to(root).as_posix() for p in (root / folder).glob("*.html"))
     expected.discard(PRERENDERED_INDEX)  # Compared separately for compatibility.
     changed, missing = [], []
     for name in sorted(expected):
@@ -263,8 +274,12 @@ def check_build_data_drift(repo_root: Path = REPO_ROOT) -> DriftReport:
         index = compare_prerendered_index(repo_root / "site", generated_site)
         navigation = compare_static_pages(repo_root / "site", generated_site)
         return DriftReport(
-            changed=tuple(sorted(data.changed + pages.changed + index.changed + navigation.changed)),
-            missing=tuple(sorted(data.missing + pages.missing + index.missing + navigation.missing)),
+            changed=tuple(
+                sorted(data.changed + pages.changed + index.changed + navigation.changed)
+            ),
+            missing=tuple(
+                sorted(data.missing + pages.missing + index.missing + navigation.missing)
+            ),
             extra=tuple(sorted(data.extra + pages.extra + index.extra + navigation.extra)),
         )
 

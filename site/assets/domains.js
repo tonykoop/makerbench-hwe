@@ -134,12 +134,12 @@ function buildEntryRow(entry) {
     links.appendChild(a);
   }
 
-  // 3D viewer cross-link if thumbnail is set
+  // Measurement cross-link if thumbnail is set
   if (entry.thumbnail) {
     const a3d = el("a", "mb-domain-entry-link", "mb-domain-entry-link--3d");
     // Cross-link to inspect.html with deep-link hash for the entry id
     a3d.setAttribute("href", "inspect.html#" + encodeURIComponent(entry.id));
-    setText(a3d, "Inspect 3D ↗");
+    setText(a3d, "Inspect measurements ↗");
     links.appendChild(a3d);
   }
 
@@ -417,7 +417,35 @@ document.addEventListener("DOMContentLoaded", () => {
         showError(container, "domains.json returned an unexpected format.");
         return;
       }
-      render(container, payload);
+      const search = document.getElementById("domain-search");
+      const stage = document.getElementById("domain-stage");
+      const counter = document.getElementById("domain-count");
+      if (!search) {render(container,payload); return;}
+      const refresh = () => {
+        container.replaceChildren();
+        const query = search.value.trim().toLowerCase();
+        if (!query && !stage.value) {
+          render(container,payload);
+          counter.textContent = payload.domains.filter(d=>d.live).length+" live domains";
+          return;
+        }
+        let matches=0;
+        for (const d of payload.domains) {
+          const entries=d.entries.filter(e=>(!stage.value || stage.value===e.status) &&
+            [d.title,e.title,e.summary,e.id,...(e.capability_axes||[])].join(" ").toLowerCase().includes(query));
+          if (!entries.length) continue;
+          matches+=entries.length;
+          const counts={total:entries.length,scored:0,runnable:0,alpha:0,planned:0};
+          for(const e of entries)counts[e.status]=(counts[e.status]||0)+1;
+          const card=buildDomainCard({...d,entries,counts});
+          card.querySelectorAll("details").forEach(x=>x.open=true);
+          container.append(card);
+        }
+        counter.textContent=matches ? matches+" matching entries" : "No matches. Try another domain or stage.";
+      };
+      search.closest(".domain-search").hidden=false;
+      search.oninput=stage.onchange=refresh;
+      refresh();
     })
     .catch((err) => {
       console.warn("domains.js: could not load data/domains.json —", err);

@@ -10,7 +10,7 @@ import pytest
 
 playwright = pytest.importorskip('playwright.sync_api')
 ROOT = Path(__file__).resolve().parents[1]
-PRIMARY = ['Leaderboard', 'Run', 'Challenges', 'Tasks', 'Charts', 'Arena', 'About']
+PRIMARY = ['Leaderboard', 'Missions', 'Compare', 'Charts', 'Domains', 'Run', 'About']
 
 
 @pytest.fixture(scope='module')
@@ -72,7 +72,9 @@ def test_phone_menu_keyboard_focus_escape_and_link(base, browser, width):
     assert not nav.is_visible()
     menu.click()
     nav.locator('summary').click()
-    nav.get_by_role('link', name='Matchups', exact=True).click()
+    nav.get_by_role('link', name='Compare', exact=True).click()
+    assert page.url == base + 'compare.html'
+    page.get_by_role('link', name='Matchups archive').click()
     assert page.url == base + 'matchups.html'
     assert page.locator('#matchups article').count() == 132
     assert not page.get_by_role('navigation', name='Primary', exact=True).is_visible()
@@ -177,3 +179,135 @@ def test_phone_menu_does_not_wait_for_chart_library_loading(base, browser):
         for route in pending:
             route.abort()
         page.close()
+
+
+def test_profile_track_samples_and_catalog_navigation(base, browser):
+    page = browser.new_page(viewport={'width': 375, 'height': 850})
+    # The primary chart must not depend on the optional third-party library.
+    page.route("https://**/*", lambda route: route.abort())
+    page.goto(base+"charts.html")
+    page.locator("#radar-plot svg").wait_for(timeout=6000)
+    assert page.locator("#radar-controls select").count() == 2
+    assert "Public Task Corpus" not in page.inner_text("#radar-data")
+    assert "Limited evidence" in page.inner_text("#radar-data")
+    page.locator("#radar-data summary").first.click()
+    assert "infrastructure errors" in page.inner_text("#radar-data")
+    assert "seed" in page.inner_text("#radar-data")
+    page.uncheck("#radar-controls input")
+    assert "Coverage differs" in page.inner_text("#radar-info")
+    page.click("button[data-track=perception]")
+    assert "PERCEPTION" in page.inner_text("#radar-info")
+    page.click("a[href='arena.html']")
+    assert page.locator("#arena-runs").is_visible()
+    page.click("a[href='matchups.html']")
+    page.fill("#match-query","nonexistent-archive-tag")
+    assert not page.locator("#matchup-results article:visible").count()
+    page.fill("#match-query","")
+    assert page.locator("#matchup-results article:visible").count()>0
+    page.goto(base+"domains.html")
+    page.fill("#domain-search","PCB")
+    page.select_option("#domain-stage","scored")
+    assert page.locator(".mb-domain-entries a[href*='tasks/']:visible").count()>0
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
+
+
+def test_illustrated_discovery_and_demo_sources(base,browser):
+    page=browser.new_page(viewport={'width': 1280,'height': 840})
+    page.goto(base+"grand-challenges.html")
+    assert page.locator(".gc-grid .mbx-card-art img").count()==12
+    assert page.locator(".mbx-screening video source").get_attribute("src").endswith("flood.mp4")
+    page.goto(base+"pcb.html")
+    assert page.locator("video source").get_attribute("src").endswith("duet.mp4")
+    page.click("button[data-route='1']")
+    page.check("#moved")
+    assert "conflict" in page.inner_text("#clearance")
+    page.click("button[data-route='2']")
+    assert "Clear" in page.inner_text("#clearance")
+    page.close()
+
+
+def test_offline_measurements_and_mobile_context_switch(browser, base):
+    page = browser.new_page(viewport={"width": 320, "height": 800})
+    paths = []
+
+    def local_only(route):
+        paths.append(route.request.url)
+        if route.request.url.startswith(base):
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route("**/*", local_only)
+    page.goto(base + "explorer.html")
+    page.wait_for_selector("#context-switch button")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.goto(base + "inspect.html#vented_plate")
+    page.wait_for_selector("#mb-inspect-detail .mb-metric")
+    assert "Vented Plate" in page.inner_text("#mb-inspect-detail")
+    page.goto(base + "charts.html")
+    page.click(".legacy summary")
+    page.wait_for_selector("#family-heatmap table")
+    assert page.is_visible("#chart-offline")
+    assert not page.is_visible("#chart-efficiency")
+    assert not any(path.endswith(".stl") for path in paths)
+    page.close()
+
+
+def test_studio_phase_labels_preserve_engineering_names(browser, base):
+    page = browser.new_page()
+    page.goto(base + "compare.html?mission=wall_mount_gateway_strain_relief")
+    page.locator("#marks button").first.wait_for()
+    buttons = page.locator("#marks button")
+    assert buttons.all_text_contents() == [
+        "1. Geometry COTS", "2. ECAD KiCad", "3. FEA Structural", "4. Baffle BOM"
+    ]
+    for button in buttons.all():
+        button.click()
+        assert page.locator(".mbx-phase").all_text_contents() == [button.inner_text()] * 2
+    page.close()
+
+
+@pytest.mark.parametrize("width,touch", [(375, True), (1440, False)])
+def test_crossing_tradeoff_and_unscored_replay_path(browser, base, width, touch):
+    """Exercise the walkthrough controls and disclosures, not human comprehension."""
+    page = browser.new_page(
+        viewport={"width": width, "height": 900}, has_touch=touch, reduced_motion="reduce"
+    )
+    page.route("https://**/*", lambda route: route.abort())
+
+    def activate(selector):
+        node = page.locator(selector)
+        if touch:
+            node.tap()
+        else:
+            node.focus()
+            page.keyboard.press("Enter")
+
+    page.goto(base + "grand-challenges.html")
+    assert "no measured runs" in page.inner_text(".gc-intro")
+    assert "High bank is open" in page.inner_text("#gc-result")
+    if touch:
+        page.tap("#gc-animal")
+        page.select_option("#gc-animal", label="Tall")
+    else:
+        page.locator("#gc-water").focus()
+        page.keyboard.press("Home")
+        assert "Low bank is open" in page.inner_text("#gc-result")
+        page.keyboard.press("ArrowRight")
+        page.locator("#gc-animal").focus()
+        page.keyboard.press("ArrowDown")
+    assert "Low bank is flooded. High bank lacks headroom." in page.inner_text("#gc-result")
+    activate("#two_way_crossing details:first-of-type summary")
+    assert "a failure" in page.inner_text("#two_way_crossing details[open]")
+    activate('#two_way_crossing a[href*="replays/"]')
+    page.locator(".assessment").wait_for()
+    assert "Unscored" in page.inner_text(".assessment")
+    assert "synthetic" in page.inner_text(".reason")
+    activate("#read-stories")
+    page.locator("#transcript .stories").first.wait_for()
+    assert "Two-Way Crossing" in page.inner_text("#transcript")
+    activate('a.brand[href="../grand-challenges.html"]')
+    page.locator("#crossing-lab").wait_for()
+    assert page.url == base + "grand-challenges.html"
+    page.close()

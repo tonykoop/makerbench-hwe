@@ -14,6 +14,8 @@ on:
       - "results/**"
       - "tasks/registry.json"
       - ".github/workflows/pages.yml"
+      - "scripts/stage_pages.py"
+      - "scripts/pages-preview.json"
   workflow_dispatch:
 
 # Allow the workflow to publish to Pages, and serialize deploys.
@@ -40,10 +42,13 @@ jobs:
       - name: Regenerate leaderboard site data
         run: python site/build_data.py
 
+      - name: Stage only the pinned public snapshot and approved static changes
+        run: python scripts/stage_pages.py pages-output
+
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: pages-output
 
   deploy:
     needs: build

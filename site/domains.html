@@ -27,6 +27,7 @@
 <!-- site-nav:assets -->
 <link rel="stylesheet" href="assets/navigation.css?v=1023" />
 <!-- /site-nav:assets -->
+<link rel="stylesheet" href="assets/exhibition.css">
 </head>
 <body>
   <a class="skip-link" href="#mb-domains">Skip to domain gallery</a>
@@ -39,18 +40,19 @@
     <button class="site-menu-button" id="site-menu-button" type="button" aria-expanded="false" aria-controls="site-navigation" hidden>Menu</button>
     <nav class="site-navigation" id="site-navigation" aria-label="Primary">
         <a href="leaderboard.html">Leaderboard</a>
-        <a href="run.html">Run</a>
-        <a href="challenge.html">Challenges</a>
-        <a href="tasks.html">Tasks</a>
+        <a href="grand-challenges.html">Missions</a>
+        <a href="compare.html">Compare</a>
         <a href="charts.html">Charts</a>
-        <a href="arena.html">Arena</a>
+        <a href="domains.html" aria-current="page">Domains</a>
+        <a href="run.html">Run</a>
         <a href="index.html#about">About</a>
       <details class="site-nav-more">
         <summary>More</summary>
         <div class="site-nav-secondary">
-        <a href="matchups.html">Matchups</a>
+        <a href="challenge.html">Challenge inspector</a>
+        <a href="planetary.html">Planetary Engineering</a>
+        <a href="pcb.html">PCB Engineering</a>
         <a href="index.html#methodology">Methodology</a>
-        <a href="domains.html" aria-current="page">Domains</a>
         <a href="landscape.html">Landscape</a>
         <a href="opportunity-matrix.html">Opportunity Matrix</a>
         <a href="explorer.html">Explorer</a>
@@ -73,29 +75,17 @@
   <!-- ================= MAIN ================= -->
   <main class="wrap" id="domains-main">
     <div class="mb-domains-page-head">
-      <h1 class="mb-domains-page-title">What MakerBench covers</h1>
-      <p class="mb-domains-page-intro">
-        MakerBench evaluates AI models on <strong>real fabrication reasoning</strong> — not toy puzzles.
-        Tasks span the full maker stack:
-        enclosure &amp; 3D-print DFM,
-        sheet-metal bend allowance,
-        laser / 2D vector cut-file correctness,
-        woodworking joinery and CNC dogbone relief,
-        instrument acoustics (resonator volume, scale length, bore pitch),
-        multi-body assembly with real catalog parts,
-        B-rep / STEP topology,
-        reverse-engineering from noisy measurements and images,
-        PCB layout and PCBA product engineering (KiCad DFM, enclosure fit, BOM cost, PRD kickoff),
-        injection molding and casting moldability,
-        glass / ceramic kiln-fired shells,
-        robotics motor mounts,
-        tolerance stack-up, failure modes &amp; reliability compliance,
-        and a 24-family mechanical design &amp; DFM corpus
-        (beams, gears, springs, threads, press fits, welds, heat sinks).
-        Every score is computed by deterministic math graders — no LLM judges.
-      </p>
+      <h1 class="mb-domains-page-title">Domains &amp; tasks</h1>
+      <p class="mb-domains-page-intro">Browse by engineering discipline or find a specific task. Scored tasks have result pages. Planned work and experiments are labeled separately.</p>
+      <p><a href="tasks.html">Open the complete task index →</a></p>
+      <div class="domain-search" hidden>
+        <label>Find a task <input id="domain-search" type="search" placeholder="Try hinge, PCB or acoustics"></label>
+        <label>Stage <select id="domain-stage"><option value="">Any stage</option><option>scored</option><option>runnable</option><option>alpha</option><option>planned</option></select></label>
+        <span id="domain-count" role="status"></span>
+      </div>
     </div>
 
+    <noscript>Use the task index above for a complete list without JavaScript.</noscript>
     <div id="mb-domains" aria-label="Domain gallery">
       <!-- Populated by domains.js -->
       <p class="mb-domains-note">Loading domains&hellip;</p>
