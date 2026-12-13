@@ -1,6 +1,7 @@
 """Build a static preview from explicit, reviewed file digests only."""
 
 import argparse
+import importlib.util
 import re
 import sys
 import hashlib
@@ -29,7 +30,7 @@ SLUG = r"[a-z0-9][a-z0-9_.-]*"
 
 def generated(name):
     return bool(
-        name in {"site/data/archive/index.json", "site/data/archive/0.1.0.json"}
+        re.fullmatch(rf"site/data/archive/{SLUG}\.json", name)
         or name in {f"site/data/{key}.json" for key in DATA}
         or name in {f"site/{key}.html" for key in PAGES}
         or re.fullmatch(rf"site/(?:models|tasks)/{SLUG}/index\.html", name)
@@ -76,9 +77,52 @@ def check_payload(name, data):
         raise ValueError(f"unsafe generated data {name}")
 
 
+def restore_history(root, manifest, clean):
+    """Rebuild the index from the fresh leaderboard and reviewed older snapshots."""
+    # When a version is retired, review its final bytes and record their
+    # SHA-256 in pages-preview.json. Never trust a previous index as input.
+    history = manifest.get("archive_snapshots", {})
+    if not history:
+        return
+    spec = importlib.util.spec_from_file_location(
+        "site_builder", Path(__file__).resolve().parents[1] / "site/build_data.py"
+    )
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    leaderboard = json.loads((clean / "data/leaderboard.json").read_bytes())
+    current = builder.archive_index_entry(leaderboard)
+    archive = clean / "data/archive"
+    if current["slug"] == "index":
+        raise ValueError("reserved archive name")
+    for filename, digest in history.items():
+        if not re.fullmatch(rf"{SLUG}\.json", filename) or filename == "index.json":
+            raise ValueError("invalid archive snapshot name")
+        if filename == current["slug"] + ".json":
+            # The current version may legitimately change with new results.
+            continue
+        source = root / "site/data/archive" / filename
+        if source.resolve() != source.absolute() or not source.is_file():
+            raise ValueError(f"missing or linked historical archive {filename}")
+        raw = source.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError(f"historical archive drift {filename}")
+        snapshot = json.loads(raw)
+        entry = builder.archive_index_entry(snapshot)
+        if (
+            entry["slug"] + ".json" != filename
+            or snapshot.get("archived_benchmark_version") != entry["benchmark_version"]
+        ):
+            raise ValueError(f"inconsistent historical archive {filename}")
+        # Regenerate metadata using the same version sorting as the normal build.
+        # Preserve the pinned historical bytes even if the generator has evolved.
+        builder.write_archive(snapshot, archive)
+        (archive / filename).write_bytes(raw)
+
+
 def refreshed(root, manifest, clean):
     # A second, fresh build supplies the exact set and bytes. Never trust a
     # directory glob or the existing output tree to extend the allowlist.
+    restore_history(root, manifest, clean)
     committed = root / "site"
     dynamic = {}
     known = set(manifest["inherited"]) | set(manifest["overlay"])
@@ -125,8 +169,6 @@ def refreshed(root, manifest, clean):
 
 
 def regenerated_stage(root, output, manifest):
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location("drift", root / "site/check_data_drift.py")
     drift = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = drift

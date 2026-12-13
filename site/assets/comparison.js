@@ -81,7 +81,7 @@
       }
     });
   }
-  const gateName = name => name.replaceAll("_"," ").replace(/\b(cots|rf|dxf|dfm|ecad|fea|bom)\b/gi,v=>v.toUpperCase()).replace(/kicad/gi,"KiCad").replace(/^./,c=>c.toUpperCase());
+  const gateName = name => name.replaceAll("_"," ").replace(/\b(cots|rf|dxf|dfm|ecad|fea|bom|cfd)\b/gi,v=>v.toUpperCase()).replace(/kicad/gi,"KiCad").replace(/^./,c=>c.toUpperCase());
   const terrain=new Image();
   terrain.onload=()=>{ if(pair.length && !$("paired").hidden)seek(+slider.value); };
   terrain.src="assets/exhibits/relief.jpg";
@@ -137,7 +137,7 @@
     for(const [j,p] of pair.entries()){
       const v=views[j], f=p.timeline[n], c=f.channels, d=p.design_fingerprint;
       draw(v.querySelector("canvas"),p,n,j?"#ffb279":"#8cebd3");
-      v.querySelector(".mbx-phase").textContent=f.phase;
+      v.querySelector(".mbx-phase").textContent=gateName(f.phase);
       const values=p.timeline_mode==="solver_trajectory" ? [
         ["Distance",num(c.distance_km,2)+" km"],["Altitude",num(c.altitude_m)+" m"],["Battery",num(c.battery_soc_pct)+"%"],["Takeoff mass",num(d.takeoff_mass_g)+" g"],["Motor",d.motor_id],["Battery pack",d.battery_id],["Cost","$"+num(d.total_cost_usd,2)]
       ]:[["Material",d.material],["Shell mass",num(d.shell_mass_g)+" g"],["Total mass",num(d.total_mass_g)+" g"],["Cost","$"+num(d.total_cost_usd,2)]];
@@ -208,7 +208,7 @@
       for(const [i,f] of data[0].timeline.entries()){
         if(f.phase===prev)continue;
         prev=f.phase;
-        const btn=document.createElement("button");btn.textContent=prev;
+        const btn=document.createElement("button");btn.textContent=gateName(prev);
         btn.onclick=()=>{stop();seek(i);};$("marks").append(btn);
       }
       slider.max=data[0].timeline.length-1;

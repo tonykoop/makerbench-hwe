@@ -149,3 +149,44 @@ def test_pages_excludes_even_pinned_legacy_mesh(tmp_path):
     with pytest.raises(ValueError, match="unexpected inherited type"):
         stage(tmp_path, tmp_path / "public", cfg)
     assert not (tmp_path / "public").exists()
+
+
+def test_archive_rollover_preserves_reviewed_history(tmp_path):
+    """A fresh generator knows only the new version. Pages must retain both."""
+    import runpy
+
+    from scripts.stage_pages import refreshed
+
+    build = runpy.run_path(str(Path(__file__).resolve().parents[1] / "site/build_data.py"))
+    root, clean = tmp_path / "work", tmp_path / "clean"
+    site = root / "site"
+    archive = site / "data/archive"
+    build["write_archive"]({"benchmark_version": "0.1.0"}, archive)
+    old = archive / "0.1.0.json"
+    old_bytes = old.read_bytes()
+    cfg = {
+        "inherited": {},
+        "overlay": {},
+        "shells": {},
+        "archive_snapshots": {"0.1.0.json": hashlib.sha256(old_bytes).hexdigest()},
+    }
+    for folder in (site, clean):
+        payload = {"benchmark_version": "0.2.0", "benchmark_profile": "core"}
+        build["write_archive"](payload, folder / "data/archive")
+        build["write_json"](folder / "data/leaderboard.json", payload)
+    out = tmp_path / "out"
+    stage(root, out, refreshed(root, cfg, clean))
+    published = out / "data/archive"
+    index = json.loads((published / "index.json").read_bytes())
+    assert index["latest"] == "0.2.0"
+    assert [v["slug"] for v in index["versions"]] == ["0.2.0", "0.1.0"]
+    assert (published / old.name).read_bytes() == old_bytes
+    assert (published / "0.2.0.json").read_bytes() == (archive / "0.2.0.json").read_bytes()
+
+    old.write_bytes(old_bytes + b" ")
+    with pytest.raises(ValueError):
+        stage(root, tmp_path / "changed", refreshed(root, cfg, clean))
+    old.write_bytes(old_bytes)
+    (archive / "0.3.0.json").write_bytes(old_bytes)
+    with pytest.raises(ValueError):
+        refreshed(root, cfg, clean)

@@ -252,3 +252,62 @@ def test_offline_measurements_and_mobile_context_switch(browser, base):
     assert not page.is_visible("#chart-efficiency")
     assert not any(path.endswith(".stl") for path in paths)
     page.close()
+
+
+def test_studio_phase_labels_preserve_engineering_names(browser, base):
+    page = browser.new_page()
+    page.goto(base + "compare.html?mission=wall_mount_gateway_strain_relief")
+    page.locator("#marks button").first.wait_for()
+    buttons = page.locator("#marks button")
+    assert buttons.all_text_contents() == [
+        "1. Geometry COTS", "2. ECAD KiCad", "3. FEA Structural", "4. Baffle BOM"
+    ]
+    for button in buttons.all():
+        button.click()
+        assert page.locator(".mbx-phase").all_text_contents() == [button.inner_text()] * 2
+    page.close()
+
+
+@pytest.mark.parametrize("width,touch", [(375, True), (1440, False)])
+def test_crossing_tradeoff_and_unscored_replay_path(browser, base, width, touch):
+    """Exercise the walkthrough controls and disclosures, not human comprehension."""
+    page = browser.new_page(
+        viewport={"width": width, "height": 900}, has_touch=touch, reduced_motion="reduce"
+    )
+    page.route("https://**/*", lambda route: route.abort())
+
+    def activate(selector):
+        node = page.locator(selector)
+        if touch:
+            node.tap()
+        else:
+            node.focus()
+            page.keyboard.press("Enter")
+
+    page.goto(base + "grand-challenges.html")
+    assert "no measured runs" in page.inner_text(".gc-intro")
+    assert "High bank is open" in page.inner_text("#gc-result")
+    if touch:
+        page.tap("#gc-animal")
+        page.select_option("#gc-animal", label="Tall")
+    else:
+        page.locator("#gc-water").focus()
+        page.keyboard.press("Home")
+        assert "Low bank is open" in page.inner_text("#gc-result")
+        page.keyboard.press("ArrowRight")
+        page.locator("#gc-animal").focus()
+        page.keyboard.press("ArrowDown")
+    assert "Low bank is flooded. High bank lacks headroom." in page.inner_text("#gc-result")
+    activate("#two_way_crossing details:first-of-type summary")
+    assert "a failure" in page.inner_text("#two_way_crossing details[open]")
+    activate('#two_way_crossing a[href*="replays/"]')
+    page.locator(".assessment").wait_for()
+    assert "Unscored" in page.inner_text(".assessment")
+    assert "synthetic" in page.inner_text(".reason")
+    activate("#read-stories")
+    page.locator("#transcript .stories").first.wait_for()
+    assert "Two-Way Crossing" in page.inner_text("#transcript")
+    activate('a.brand[href="../grand-challenges.html"]')
+    page.locator("#crossing-lab").wait_for()
+    assert page.url == base + "grand-challenges.html"
+    page.close()

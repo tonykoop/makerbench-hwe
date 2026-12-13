@@ -1,4 +1,7 @@
 {
+  "archive_snapshots": {
+    "0.1.0.json": "ba9c7c11579912d3bd6e4d05d6daec44033a3e5d75d9c745727e6993dba7e198"
+  },
   "base": "1336586d22667c503b828e4aeb8e4b846f01234d",
   "inherited": {
     "site/arena.html": "3519305cc108750041796b1dee45c1a4a9594c28",
@@ -535,7 +538,7 @@
     "site/arena.html": "8cf6652e1e1a931701bf6cd7e331ece59fadcbc0880e34fdd31b3669507ff49d",
     "site/assets/app.js": "e650b8453721292ab8493069d4c5fff8fdf9c0fdea9ce31c4b3f6beb1de7e13e",
     "site/assets/challenge.js": "dec569e1a9b68049e1f982adb013516000653b657a117d089cb40dd7082769e4",
-    "site/assets/comparison.js": "b68a291eec2a56acce71e3fb6d79f55e2229cca55e70281454c80465e8677d44",
+    "site/assets/comparison.js": "f7d7e3601a4d240e4a0f4089fcf733c3b6186abce79c0487c57f96d7fffab5a0",
     "site/assets/domains.js": "b2839d94b67edd593a5acbb10e35f57abfbaec42eb12887fcf2fd788c8d12ba4",
     "site/assets/exhibition.css": "f129c015fb990bec3daeb53c322d38a0fdfa2fe17e1266e584007c40d66d5134",
     "site/assets/exhibits/dark_sky_sliding_patch.jpg": "e7f482720dbfcd98bab8fa8a6dd6f68e37404618ddbabdb87fcc077d5b9d9269",
