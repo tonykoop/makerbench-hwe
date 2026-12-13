@@ -447,14 +447,14 @@ def simulate(entry, case, target):
 
 def _board(entry, seed):
     case = SPEC["seeds"][seed]
-    trials = [simulate(entry, case, port) for port in PORTS]
-    failures = [f"{seed}/{t['port']}: {', '.join(t['reasons'])}" for t in trials if not t["passed"]]
+    port_runs = [simulate(entry, case, port) for port in PORTS]
+    failures = [f"{seed}/{t['port']}: {', '.join(t['reasons'])}" for t in port_runs if not t["passed"]]
     return dict(
         **metadata(seed),
         verdict="FAIL" if failures else "PASS",
-        mission_score=mean([t["score"] for t in trials]),
+        mission_score=mean([t["score"] for t in port_runs]),
         failures=failures,
-        trials=trials,
+        port_runs=port_runs,
     )
 
 
