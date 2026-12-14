@@ -30,7 +30,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Check inputs before replay
+        run: python -I -B snapshot.py --expect 65c2b2231355a065ae7f45a6b9ae0470b403bb9904a9a418f92b076611016219
       - name: Check synthetic fixtures and ledger
         run: python -B -m unittest discover -v
       - name: Reproduce the pinned report from all checkpoints
         run: python -B recovery.py
+      - name: Check inputs after replay
+        run: python -I -B snapshot.py --expect 65c2b2231355a065ae7f45a6b9ae0470b403bb9904a9a418f92b076611016219
