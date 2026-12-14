@@ -24,6 +24,9 @@ def drill():
         base = Path(tmp) / "reference"
         invoke("evaluate", base)
         result = invoke("report", base)
+        expected = "be2b4b5001bf6d08494b9e6087d7372a14d283ae73f71adb2e6f425fe5194b8c"
+        if hashlib.sha256(result).hexdigest() != expected:
+            raise ValueError("synthetic report drift")
         for slot in range(1, 7):
             folder = Path(tmp) / str(slot)
             invoke("evaluate", folder, "--stop-after", str(slot), code=130)

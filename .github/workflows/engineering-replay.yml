@@ -1,0 +1,36 @@
+name: engineering-replay
+
+on:
+  push:
+    branches: ['development/engineering-replay']
+  pull_request:
+    paths:
+      - 'tools/engineering_replay/**'
+      - '.github/workflows/engineering-replay.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/engineering_replay
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check synthetic fixtures and ledger
+        run: python -B -m unittest discover -v
+      - name: Reproduce the pinned report from all checkpoints
+        run: python -B recovery.py
