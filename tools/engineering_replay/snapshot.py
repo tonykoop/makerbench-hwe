@@ -13,7 +13,14 @@ HERE = Path(__file__).resolve().parent
 
 def inventory(root):
     """Use an explicit input set so machine-local cache files never enter the digest."""
-    files = ["runner.py", "turns.py", "snapshot.py", "recovery.py"]
+    files = [
+        "runner.py",
+        "turns.py",
+        "observations.py",
+        "program.py",
+        "snapshot.py",
+        "recovery.py",
+    ]
     fixture = root / "fixture"
     if not stat.S_ISDIR(fixture.lstat().st_mode):
         raise ValueError("expected fixture directory")
@@ -26,7 +33,9 @@ def inventory(root):
         if not stat.S_ISREG(path.lstat().st_mode):
             raise ValueError("expected regular input file")
         data = path.read_bytes()
-        result.append(dict(path=name, size=len(data), sha256=hashlib.sha256(data).hexdigest()))
+        result.append(
+            dict(path=name, size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        )
     return dict(schema="synthetic-replay-inputs-v1", files=result)
 
 
@@ -42,7 +51,9 @@ def check(root, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expect", help="previously retained SHA-256 of the canonical inventory")
+    parser.add_argument(
+        "--expect", help="previously retained SHA-256 of the canonical inventory"
+    )
     args = parser.parse_args()
     try:
         print(check(HERE, args.expect))

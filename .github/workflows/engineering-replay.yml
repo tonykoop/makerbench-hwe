@@ -31,10 +31,18 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check inputs before replay
-        run: python -I -B snapshot.py --expect 65c2b2231355a065ae7f45a6b9ae0470b403bb9904a9a418f92b076611016219
+        run: python -I -B snapshot.py --expect 078e9b0cec6874087a267f69aa63908212d77d7229c24f844a1168e7d455a226
       - name: Check synthetic fixtures and ledger
         run: python -B -m unittest discover -v
       - name: Reproduce the pinned report from all checkpoints
         run: python -B recovery.py
       - name: Check inputs after replay
-        run: python -I -B snapshot.py --expect 65c2b2231355a065ae7f45a6b9ae0470b403bb9904a9a418f92b076611016219
+        run: python -I -B snapshot.py --expect 078e9b0cec6874087a267f69aa63908212d77d7229c24f844a1168e7d455a226
+      - name: Reconstruct six synthetic histories
+        run: python -B program.py build histories
+      - name: Verify all 24 confirmations
+        run: python -B program.py verify histories --expected 6a904a1d693df3b99df73cd92030025d73c01cf7fca44a8a7b42eadf0fe5ec56
+      - name: Build a portable replay lab
+        run: python -B package_replay.py replay.zip --expect 078e9b0cec6874087a267f69aa63908212d77d7229c24f844a1168e7d455a226
+      - name: Check the portable archive against the common digest
+        run: python -c "from pathlib import Path; import hashlib,sys; sys.exit(hashlib.sha256(Path('replay.zip').read_bytes()).hexdigest() != '81a4a4c6a7c1b28562f3bc828a552bdb2b3807b6e68f310929af6ce50955af36')"
